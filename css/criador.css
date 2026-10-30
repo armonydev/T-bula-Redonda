@@ -353,3 +353,11 @@
   .pip{width:40px;height:40px;font-size:12.5px}
   .per .nome i{display:block;margin-top:3px;line-height:1.35}
 }
+
+/* 26.2 — campo de item rápido e barra de rolagem da ficha */
+.cartao .item-rapido input[type="text"], #barra-rolar select{
+  font:600 14.5px/1.5 "Nunito","Inter",sans-serif;color:var(--branco);
+  background:var(--painel);border:3px solid var(--traco);border-radius:14px;padding:11px 14px;width:100%;display:block}
+#barra-rolar select{width:auto;padding:6px 10px}
+:root[data-tema="escuro"] .cartao .item-rapido input[type="text"],:root[data-tema="escuro"] #barra-rolar select{
+  border-width:var(--borda-l);background:var(--chao2);border-radius:10px}

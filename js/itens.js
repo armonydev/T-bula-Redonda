@@ -66,6 +66,7 @@ function normalizar(bruto){
     nome,
     tipo,
     peso: Math.max(0, num(bruto.peso)),
+    qtd: Math.max(1, num(bruto.qtd || bruto.quantidade) || 1),
     efeito: txt(bruto.efeito || bruto.desc || bruto.descricao, 400).trim(),
     bonus: b,
     /* Item preso não sai pela ficha. É o que separa uma Maldição de um
@@ -86,6 +87,9 @@ function lerTexto(texto){
   const cru = String(texto || "").trim();
   if(!cru) return { itens:[], erro:"Cole o código do item aqui." };
   let dado;
+  /* Texto simples também entra: "Machado (Ragnir), peso 2; [3] Orbe, peso 1".
+     Um item por linha ou separado por ponto e vírgula. Não começa com { ou [{ = texto. */
+  if(!/^\s*(\{|\[\s*\{)/.test(cru)) return lerSimples(cru);
   try{ dado = JSON.parse(cru); }
   catch(e){
     /* Erro de JSON é ilegível ("Unexpected token } in JSON at position
@@ -102,12 +106,25 @@ function lerTexto(texto){
   return { itens, erro:"" };
 }
 
+function lerSimples(cru){
+  const itens = cru.split(/[;\n]+/).map(p => p.trim()).filter(Boolean).map(p => {
+    let qtd = 1, peso = 0, m;
+    if((m = p.match(/^\[(\d+)\]\s*/)) || (m = p.match(/^(\d+)\s*x\s+/i))){ qtd = +m[1]; p = p.slice(m[0].length); }
+    if((m = p.match(/[,\-–—]?\s*peso\s*:?\s*(\d+)\s*$/i))){ peso = +m[1]; p = p.slice(0, m.index); }
+    p = p.replace(/[,.\s]+$/, "").trim();
+    return normalizar({ nome:p, peso, qtd });
+  }).filter(Boolean);
+  if(!itens.length) return { itens:[], erro:"Não achei nenhum item aí. Escreva um por linha: nome, peso 2" };
+  return { itens, erro:"" };
+}
+
 /** O código que se manda pro jogador. Enxuto: campo vazio não vai junto. */
 function paraTexto(itens, bonito){
   const limpos = (Array.isArray(itens) ? itens : [itens]).map(i => {
     const o = { nome:i.nome };
     if(i.tipo && i.tipo !== "comum") o.tipo = i.tipo;
     if(i.peso)   o.peso = i.peso;
+    if(i.qtd > 1) o.qtd = i.qtd;
     if(i.efeito) o.efeito = i.efeito;
     if(i.bonus && Object.keys(i.bonus).length) o.bonus = i.bonus;
     if(i.preso)    o.preso = true;
@@ -128,7 +145,7 @@ function somaBonus(itens){
   }
   return t;
 }
-const pesoTotal = itens => (itens || []).reduce((s,i) => s + Math.max(0, num(i && i.peso)), 0);
+const pesoTotal = itens => (itens || []).reduce((s,i) => s + Math.max(0, num(i && i.peso)) * Math.max(1, num(i && i.qtd) || 1), 0);
 
 window.RSS.Itens = { travar, BONUS, CHAVES_BONUS, TIPOS, normalizar, lerTexto, paraTexto, somaBonus, pesoTotal };
 })();

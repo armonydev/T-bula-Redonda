@@ -10,11 +10,11 @@ const ico = id => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#${id}
 const ICONE = { FOR:"i-forca", DES:"i-destreza", CON:"i-constituicao", INT:"i-inteligencia", CARGA:"i-carga", CAR:"i-carisma" };
 
 const fichaNova = () => ({
-  id:Arm.novoId(), versao:3, edicao:R.EDICAO,
+  id:Arm.novoId(), versao:4, edicao:R.EDICAO, sistema:"ressonancia",
   nome:"", nivel:1, retrato:"", conceito:"", descricao:"",
   atributosBase:Object.fromEntries(R.ATRIBUTOS.map(a=>[a.id,R.ATRIBUTO_MIN])),
   escolhaOrigem:{}, origemId:null, classeId:null,
-  pericias:{}, aplicacoes:[], trilhaId:null, lastro:[], anotacoes:"", vezesEstourado:0,
+  pericias:{}, aplicacoes:[], eco:{nome:"",tipo:"",descricao:""}, trilhaId:null, lastro:[], anotacoes:"", vezesEstourado:0,
 });
 
 let ficha=null, etapa=0;
@@ -46,9 +46,9 @@ function bonusOrigemFalta(){
   return bonusOrigemTotal() - Object.values(ficha.escolhaOrigem).reduce((s,v)=>s+v,0);
 }
 const perTotal  = () => R.pontosDePericia(ficha.nivel, classe()?classe().pontosPericia:0);
-const perGasto  = () => Object.values(ficha.pericias).reduce((s,g)=>s+R.GRAUS[g].custo,0);
+const perGasto  = () => Object.values(ficha.pericias).reduce((s,v)=>s+(+v||0),0);
 const perSobra  = () => perTotal()-perGasto();
-const conTotal  = () => R.pontosDeConcepcao(ficha.nivel)+R.pontosDeLastro(ficha.lastro);
+const conTotal  = () => R.pontosDeConcepcao(ficha.nivel); /* 26.2: Lastro desativado */
 function conGasto(){
   let g=0;
   for(const ap of ficha.aplicacoes){
@@ -79,15 +79,14 @@ function problemas(){
     p.push({etapa:2, txt:`Você colocou ${-bonusOrigemFalta()} ponto(s) a mais do que a Origem dá.`});
   if(perSobra()<0)
     p.push({etapa:4, txt:`Você passou ${-perSobra()} Ponto(s) de Perícia — a Classe mudou e o orçamento encolheu.`});
-  const tG=R.grauMaximoPorNivel(ficha.nivel);
-  const acima=Object.entries(ficha.pericias).find(([,g])=>g>tG);
+  const tG=R.periciaMaxima(ficha.nivel);
+  const acima=Object.entries(ficha.pericias).find(([,v])=>v>tG);
   if(acima){ const pe=R.PERICIAS.find(x=>x.id===acima[0]);
-    p.push({etapa:4, txt:`${pe.nome} está em ${R.GRAUS[acima[1]].nome}, acima do teto do Nível ${ficha.nivel} (${R.GRAUS[tG].nome}).`}); }
+    p.push({etapa:4, txt:`${pe?pe.nome:acima[0]} está em ${acima[1]}, acima do máximo do Nível ${ficha.nivel} (${tG}).`}); }
+  const cl=classe(); if(cl&&cl.removida) p.push({etapa:3, txt:`${cl.nome}: escolha Bastião, Ressonante ou Canalizador.`});
   if(conSobra()<0)
     p.push({etapa:5, txt:`Você passou ${-conSobra()} Ponto(s) de Concepção.`});
   const a=atributos();
-  const morta=ficha.aplicacoes.map(x=>R.aplicacaoPorId(x.id)).find(x=>x&&!R.aplicacaoLiga(x,a));
-  if(morta) p.push({etapa:5, txt:`${morta.nome} custa ${morta.custoBase} pra ligar e o seu Limite por Ação é ${R.limitePorAcao(a)} — ela não liga.`});
   const t=trilha();
   if(t){ const chk=R.checarCargaDeTrilha(t,a.CARGA); if(!chk.ok) p.push({etapa:6, txt:chk.erro}); }
   return p;
@@ -101,9 +100,7 @@ const FALTA = [
       : bonusOrigemFalta()>0 ? `Falta colocar ${bonusOrigemFalta()} ponto(s) do bônus da Origem.` : null,
   () => !ficha.classeId ? "Escolha uma Classe." : null,
   () => perSobra()>0 ? `Sobram ${perSobra()} Ponto(s) de Perícia — dá pra seguir, mas é desperdício.` : null,
-  () => !ficha.conceito.trim() ? "Escreva o Conceito."
-      : ficha.aplicacoes.length<R.APLICACOES_MIN ? `Faltam Aplicações: o mínimo é ${R.APLICACOES_MIN}, você tem ${ficha.aplicacoes.length}.`
-      : ficha.aplicacoes.length>R.APLICACOES_MAX ? `O teto é ${R.APLICACOES_MAX}.` : null,
+  () => !ficha.conceito.trim() ? "Escreva o Conceito." : null,
   () => !ficha.trilhaId ? "Escolha uma Trilha." : null,
   () => null,
 ];
@@ -119,6 +116,10 @@ const T = {
     <label class="campo"><span>Nome</span><input id="f-nome" type="text" value="${esc(ficha.nome)}" placeholder="Nira" autocomplete="off"></label>
     <label class="campo"><span>Nível (1 a 20)</span><input id="f-nivel" type="number" min="1" max="20" value="${ficha.nivel}"></label>
       <div class="campo"><span>Retrato</span>${retratoWidget()}</div>
+  </div>
+  <div class="linha-campos" style="margin-top:13px">
+    <label class="campo"><span>Idade</span><input id="f-idade" type="text" value="${esc(ficha.idade||"")}" placeholder="28" autocomplete="off"></label>
+    <label class="campo"><span>Nacionalidade</span><input id="f-nac" type="text" value="${esc(ficha.nacionalidade||"")}" placeholder="Francês, era feudal" autocomplete="off"></label>
   </div>
   <label class="campo" style="margin-top:13px"><span>Em uma linha, quem ele é</span>
     <input id="f-desc" type="text" value="${esc(ficha.descricao)}" placeholder="Mecânica que começou a ouvir o metal responder" autocomplete="off"></label>
@@ -161,7 +162,7 @@ const T = {
 3(){ return `<section class="cartao">
   <h2>O que ele faz numa cena de ação</h2>
   <p class="explica">Classe não depende de Origem nem de Trilha.</p>
-  <div class="escolhas">${R.CLASSES.map((c,i)=>`
+  <div class="escolhas">${R.CLASSES.filter(c=>!c.removida||c.id===ficha.classeId).map((c,i)=>`
     <div class="op" role="radio" aria-checked="${ficha.classeId===c.id}" data-aberta="${ficha.classeId===c.id||(!ficha.classeId&&i===0)?1:0}">
       <button class="cab" type="button" data-abrir><span class="seta">▸</span><span class="t"><b>${esc(c.nome)}</b><i>${esc(c.pergunta)}</i></span></button>
       <div class="miolo"><dl><dt>Foco</dt><dd>${esc(c.foco)}</dd>
@@ -172,61 +173,34 @@ const T = {
       </div></div>`).join("")}</div>
 </section>`; },
 
-4(){ const a=atributos(), teto=R.grauMaximoPorNivel(ficha.nivel);
+4(){ const a=atributos(), teto=R.periciaMaxima(ficha.nivel);
   return `<section class="cartao">
-  <h2>Perícias <small>teto ${R.GRAUS[teto].nome} no Nível ${ficha.nivel}</small></h2>
-  <p class="explica">O bônus vem do <b>grau daquela perícia</b>, nunca do Nível. O custo é acumulado: subir paga só a diferença.</p>
+  <h2>Perícias <small>máximo ${teto} no Nível ${ficha.nivel} · sobram ${perSobra()}</small></h2>
+  <p class="explica">Cada perícia é um <b>número</b> que soma no d20, junto com o atributo dela. Cada ponto custa 1.
+    O máximo numa perícia é <b>Nível + 2</b>. As perícias de poder somam nas contas do Eco.</p>
   <div class="lista-per">${R.PERICIAS.map(p=>{
-    const g=ficha.pericias[p.id]||0;
-    return `<div class="per"><div class="nome"><b>${esc(p.nome)}</b><i>${p.attr} · ${esc(p.cobre)}</i></div>
-      <div class="graus">${R.GRAUS.map((gr,i)=>{
-        const custo=R.custoDoGrau(g,i), caro=i>g&&custo>perSobra();
-        return `<button class="pip" type="button" data-per="${p.id}" data-grau="${i}" aria-pressed="${g===i}"
-          ${(i>teto||caro)?"disabled":""} title="${esc(gr.nome)} · +${gr.bonus} · acumulado ${gr.custo}">${gr.custo}</button>`;}).join("")}</div>
-      <div class="bon"><b>+${R.bonusDePericia(a,p,g)}</b><i>no teste</i></div></div>`;}).join("")}</div>
-  <p class="explica" style="margin-top:12px">Os números dentro das bolinhas são o <b>custo acumulado</b> de cada grau
-    (Destreinado 0 · Treinado 1 · Adepto 3 · Especialista 6 · Mestre 10). O número verde à direita é o que você
-    <b>soma no d20</b> quando rolar essa perícia: o atributo dela mais o bônus do grau.</p>
+    const v=+(ficha.pericias[p.id]||0);
+    return `<div class="per"><div class="nome"><b>${esc(p.nome)}${p.poder?" <small>poder</small>":""}</b><i>${p.attr} · ${esc(p.cobre)}</i></div>
+      <div class="graus"><button class="pip" type="button" data-per="${p.id}" data-d="-1" ${v<=0?"disabled":""} aria-label="Menos ${esc(p.nome)}">−</button>
+        <span class="v" style="min-width:2ch;text-align:center;font-weight:700">${v}</span>
+        <button class="pip" type="button" data-per="${p.id}" data-d="1" ${(v>=teto||perSobra()<=0)?"disabled":""} aria-label="Mais ${esc(p.nome)}">+</button></div>
+      <div class="bon"><b>+${R.bonusDePericia(a,p,v)}</b><i>no teste</i></div></div>`;}).join("")}</div>
 </section>`; },
 
-5(){ const a=atributos(), lim=R.limitePorAcao(a), tem=new Set(ficha.aplicacoes.map(x=>x.id));
+5(){ const e=ficha.eco||(ficha.eco={nome:"",tipo:"",descricao:""});
   return `<section class="cartao">
-  <h2>O Conceito</h2><p class="explica">O Conceito é o tema — o que o poder <b>é</b>. As Aplicações são o que ele <b>faz</b>.</p>
+  <h2>O Eco</h2><p class="explica">Na 26.2 não tem lista de Aplicações: o poder é livre. Você descreve o que ele faz,
+    e o Mestre escolhe a conta da tabela de Poderes (ataca, reforça, transforma, protege, prende, cura, percebe).</p>
   <label class="campo"><span>Conceito, em uma linha</span>
     <input id="f-conceito" type="text" value="${esc(ficha.conceito)}" placeholder="Ferrugem — tudo que ele toca envelhece" autocomplete="off"></label>
-</section>
-<section class="cartao">
-  <h2>Aplicações <small>${ficha.aplicacoes.length} de ${R.APLICACOES_MAX}</small></h2>
-  <p class="explica">1 Ponto de Concepção cada. O <b>Custo Base</b> é a Carga pra ligar, e sai de dentro do seu Limite por Ação, que hoje é <b>${lim}</b>.</p>
-  <div style="display:grid;gap:11px">${R.APLICACOES.map(x=>{
-    const marcada=tem.has(x.id), minha=ficha.aplicacoes.find(y=>y.id===x.id);
-    const morta=!R.aplicacaoLiga(x,a), cheio=!marcada&&ficha.aplicacoes.length>=R.APLICACOES_MAX;
-    const rep=R.APLICACOES_COM_REPERTORIO.includes(x.id);
-    return `<div class="apl" aria-checked="${marcada}">
-      <div class="alto"><div class="t"><b>${esc(x.nome)}</b><div class="faz">${esc(x.faz)}</div>
-        <div class="marcas">
-          <span class="marca-n ${morta?"ruim":""}">Custo Base ${x.custoBaseTexto?esc(x.custoBaseTexto):x.custoBase}</span>
-          ${x.danoBase?`<span class="marca-n">Dano Base ${x.danoBase}</span>`:x.danoBaseTexto?`<span class="marca-n">Dano ${esc(x.danoBaseTexto)}</span>`:""}
-          <span class="marca-n">${esc(x.duracao)}</span>
-          ${morta?`<span class="marca-n ruim">não liga com Limite ${lim}</span>`:""}
-        </div></div>
-        <button class="bt ${marcada?"feito":"calado"}" type="button" data-apl="${x.id}" ${cheio?"disabled":""}>${marcada?"Tirar":"Pegar"}</button>
-      </div>
-      <div class="extras">
-        <div class="campo"><span>Reforços</span><div class="contador">
-          <button class="pip" type="button" data-ref="${x.id}" data-d="-1" ${!(minha&&minha.reforcos)?"disabled":""}>−</button>
-          <span class="v">${(minha&&minha.reforcos)||0}</span>
-          <button class="pip" type="button" data-ref="${x.id}" data-d="1" ${conSobra()<=0?"disabled":""}>+</button></div></div>
-        ${rep?`<div class="campo"><span>Formas no Repertório</span><div class="contador">
-          <button class="pip" type="button" data-forma="${x.id}" data-d="-1" ${((minha&&minha.formas)||1)<=1?"disabled":""}>−</button>
-          <span class="v">${(minha&&minha.formas)||1}</span>
-          <button class="pip" type="button" data-forma="${x.id}" data-d="1">+</button>
-          <span class="marca-n">custa ${R.custoDeRepertorio((minha&&minha.formas)||1)}</span></div></div>`:""}
-        <label class="campo" style="min-width:160px"><span>Nome dela na ficha</span>
-          <input type="text" data-nomeap="${x.id}" value="${esc((minha&&minha.nome)||"")}" placeholder="${esc(x.nome)}" autocomplete="off"></label>
-        <label class="campo" style="flex:1;min-width:200px"><span>Como ela é, na ficção</span>
-          <input type="text" data-nota="${x.id}" value="${esc((minha&&minha.nota)||"")}" placeholder="a ferrugem sobe pelo braço de quem ele encosta" autocomplete="off"></label>
-      </div></div>`;}).join("")}</div>
+  <div class="linha-campos" style="margin-top:13px">
+    <label class="campo"><span>Nome do Eco</span><input id="f-eco-nome" type="text" value="${esc(e.nome)}" placeholder="Razão e Emoção" autocomplete="off"></label>
+    <label class="campo"><span>Tipo</span><input id="f-eco-tipo" type="text" value="${esc(e.tipo)}" placeholder="Eco duplo, Eco Vetor, Manifestação…" autocomplete="off"></label>
+  </div>
+  <label class="campo" style="margin-top:13px"><span>O que ele faz</span>
+    <textarea id="f-eco-desc" rows="5" placeholder="Atira correntes que prendem; solta fogo que fica queimando…">${esc(e.descricao)}</textarea></label>
+  <p class="explica" style="margin-top:12px">Lembrete: ataque de poder é <b>1d20 + INT + Carga gasta</b>; buff é <b>+Carga gasta</b>, sem dado,
+    por INT rodadas. No máximo o atributo Carga por ação.</p>
 </section>`; },
 
 6(){ const a=atributos(), rank=R.rankDeTrilhaPorNivel(ficha.nivel);
@@ -244,14 +218,9 @@ const T = {
       </div></div>`;}).join("")}</div>
 </section>
 <section class="cartao">
-  <h2>Lastro <small>opcional · teto ${R.tetoDeLastro(rank)}</small></h2>
-  <p class="explica">Desvantagem permanente que compra Ponto de Concepção. O de meio ponto <b>só conta em par</b>.</p>
-  <div class="escolhas">${R.LASTRO.map(l=>`
-    <div class="op" role="checkbox" aria-checked="${ficha.lastro.includes(l.id)}">
-      <button class="cab" type="button" data-lastro="${l.id}"><span class="seta" style="transform:none">${ficha.lastro.includes(l.id)?"✦":"▫"}</span>
-        <span class="t"><b>${esc(l.nome)}</b><i>vale ${l.pontos} Ponto${l.pontos===1?"":"s"}</i></span></button>
-    </div>`).join("")}</div>
-  <p class="explica" style="margin:13px 0 0">Rende agora: <b>${R.pontosDeLastro(ficha.lastro)}</b> Ponto(s) de Concepção.</p>
+  <h2>Lastro <small>desativado na 26.2</small></h2>
+  <p class="explica">O Lastro vai passar por um rework. Por enquanto ele <b>não dá ponto nenhum</b>.
+    ${ficha.lastro.length?`Esta ficha tinha: ${esc(ficha.lastro.map(id=>(R.LASTRO.find(x=>x.id===id)||{nome:id}).nome).join(" · "))}.`:""}</p>
 </section>`; },
 
 7(){ const a=atributos(), c=classe(), o=origem(), t=trilha();
@@ -265,25 +234,13 @@ const T = {
     <div class="caixa"><h4>Derivados</h4><ul>
       ${li("Vida Máxima",R.vidaMaxima(a,ficha.classeId,ficha.nivel))}${li("Reserva de Carga",R.reservaMaxima(a,ficha.classeId))}
       ${li("Limite por Ação",R.limitePorAcao(a))}${li("Estouro máximo","+"+R.estouroMaximo(a))}
-      ${li("Defesa Passiva",R.defesaPassiva(a))}${li("Redução",R.reducaoDeDano(a))}
+      ${li("Desvio","1d20 + "+R.desvio(a))}${li("Ataque","FOR "+a.FOR+" / DES "+a.DES)}
       ${li("Iniciativa",R.iniciativa(a))}${li("Peso Máximo",R.pesoMaximo(a))}</ul></div>
     <div class="caixa"><h4>Quem é</h4><ul>${li("Classe",c?c.nome:"—")}${li("Origem",o?o.nome:"—")}${li("Trilha",t?t.nome:"—")}${li("Rank",R.rankDeTrilhaPorNivel(ficha.nivel))}</ul></div>
     <div class="caixa"><h4>Perícias treinadas</h4>${tre.length?`<ul>${tre.map(([id,g])=>{
-      const p=R.PERICIAS.find(x=>x.id===id); return li(p.nome,`${R.GRAUS[g].nome} · +${R.bonusDePericia(a,p,g)}`);}).join("")}</ul>`:`<p class="nada">Nenhuma.</p>`}</div>
-    <div class="caixa" style="grid-column:1/-1"><h4>Poder — ${esc(ficha.conceito)||"sem Conceito"}</h4>
-      ${ficha.aplicacoes.length?`<ul>${ficha.aplicacoes.map(ap=>{
-        const x=R.aplicacaoPorId(ap.id), partes=[`Custo Base ${x.custoBaseTexto||x.custoBase}`];
-        if(x.danoBase)partes.push(`Dano Base ${x.danoBase}`);
-        if(ap.reforcos)partes.push(`${ap.reforcos} Reforço(s)`);
-        if((ap.formas||1)>1)partes.push(`${ap.formas} formas`);
-        return `<li><span>${ap.nome?`${esc(ap.nome)} <small>(${esc(x.nome)})</small>`:esc(x.nome)}${ap.nota?` — ${esc(ap.nota)}`:""}</span><b>${esc(partes.join(" · "))}</b></li>`;}).join("")}</ul>`:`<p class="nada">Nenhuma.</p>`}</div>
-    ${ficha.lastro.length?`<div class="caixa" style="grid-column:1/-1"><h4>Lastro</h4><ul>${
-      /* .filter(Boolean): um JSON escrito à mão (ou de uma versão antiga)
-         pode trazer um Lastro que não existe mais na lista. Sem isto, um
-         id desconhecido derrubava a Revisão INTEIRA com um TypeError —
-         a tela mais importante do criador morria por causa de um item. */
-      ficha.lastro.map(id=>R.LASTRO.find(x=>x.id===id)).filter(Boolean)
-        .map(l=>li(l.nome,`${l.pontos} Ponto(s)`)).join("")}</ul></div>`:""}
+      const p=R.PERICIAS.find(x=>x.id===id); if(!p) return ""; return li(p.nome,`${g} · +${R.bonusDePericia(a,p,g)}`);}).join("")}</ul>`:`<p class="nada">Nenhuma.</p>`}</div>
+    <div class="caixa" style="grid-column:1/-1"><h4>Eco — ${esc((ficha.eco&&ficha.eco.nome)||ficha.conceito)||"sem nome"}${ficha.eco&&ficha.eco.tipo?` <small>(${esc(ficha.eco.tipo)})</small>`:""}</h4>
+      <p style="white-space:pre-wrap;margin:0">${esc((ficha.eco&&ficha.eco.descricao)||"")||"—"}</p></div>
   </div>
   <label class="campo" style="margin-top:16px"><span>Anotações, história, dívidas, promessas</span>
     <textarea id="f-anot" placeholder="O que ficou ecoando.">${esc(ficha.anotacoes)}</textarea></label>
@@ -350,11 +307,11 @@ function pintarPainel(){
       ${medidor("Pontos de Concepção",conGasto(),conTotal())}</section>
     <section class="cartao"><h3>A ficha, agora</h3><div class="derivados">
       ${d("Limite / ação",R.limitePorAcao(a),"= atributo Carga")}
-      ${d("Vida máxima",R.vidaMaxima(a,ficha.classeId,ficha.nivel),"10 + CON × 4")}
+      ${d("Vida máxima",R.vidaMaxima(a,ficha.classeId,ficha.nivel),"20 + CON × 3"+(ficha.classeId==="bastiao"?" + 5":""))}
       ${d("Reserva",R.reservaMaxima(a,ficha.classeId),"(INT + Carga) × 2")}
       ${d("Estouro","+"+R.estouroMaximo(a),"metade da Carga")}
-      ${d("Defesa",R.defesaPassiva(a),"10 + CON")}
-      ${d("Redução",R.reducaoDeDano(a),"CON ÷ 2")}
+      ${d("Desvio",R.desvio(a),"1d20 + DES")}
+      ${d("Ataque",a.FOR+" / "+a.DES,"FOR perto · DES longe")}
       ${d("Iniciativa",R.iniciativa(a),"1d20 + DES")}
       ${d("Peso máximo",R.pesoMaximo(a),"Força × 2")}
     </div></section>`;
@@ -461,8 +418,8 @@ document.addEventListener("click", ev=>{
     ficha.escolhaOrigem[k]=at+d; if(!ficha.escolhaOrigem[k]) delete ficha.escolhaOrigem[k]; return mexeu(); }
   if((el=q("[data-classe]"))){ ficha.classeId=el.dataset.classe; return mexeu(); }
   if((el=q("[data-per]"))){
-    const id=el.dataset.per, novo=+el.dataset.grau, at=ficha.pericias[id]||0;
-    if(R.custoDoGrau(at,novo)>perSobra()) return;
+    const id=el.dataset.per, d=+el.dataset.d, at=+(ficha.pericias[id]||0), novo=at+d;
+    if(d>0&&(perSobra()<=0||novo>R.periciaMaxima(ficha.nivel))) return; if(novo<0) return;
     if(novo===0) delete ficha.pericias[id]; else ficha.pericias[id]=novo; return mexeu(); }
   if((el=q("[data-apl]"))){
     const id=el.dataset.apl, i=ficha.aplicacoes.findIndex(x=>x.id===id);
@@ -498,6 +455,10 @@ document.addEventListener("input", ev=>{
   if(id==="f-desc"){ ficha.descricao=t.value; return void Arm.salvar(ficha); }
   if(id==="f-retrato"){ ficha.retrato=t.value; return void Arm.salvar(ficha); }
   if(id==="f-conceito"){ ficha.conceito=t.value; Arm.salvar(ficha); return leve(); }
+  if(id==="f-eco-nome"||id==="f-eco-tipo"||id==="f-eco-desc"){ ficha.eco=ficha.eco||{};
+    ficha.eco[{"f-eco-nome":"nome","f-eco-tipo":"tipo","f-eco-desc":"descricao"}[id]]=t.value; return void Arm.salvar(ficha); }
+  if(id==="f-idade"){ ficha.idade=t.value; return void Arm.salvar(ficha); }
+  if(id==="f-nac"){ ficha.nacionalidade=t.value; return void Arm.salvar(ficha); }
   if(id==="f-anot"){ ficha.anotacoes=t.value; return void Arm.salvar(ficha); }
   if(id==="f-nivel"){ ficha.nivel=Math.min(20,Math.max(1,parseInt(t.value)||1)); Arm.salvar(ficha); return leve(); }
   if(t.dataset.nomeap!==undefined){ const ap=ficha.aplicacoes.find(x=>x.id===t.dataset.nomeap);
@@ -523,7 +484,7 @@ document.addEventListener("change", async ev=>{
   }
   if(ev.target.id!=="f-importar") return;
   const arq=ev.target.files&&ev.target.files[0]; if(!arq) return;
-  try{ ficha=await Arm.importar(arq); etapa=NOMES.length-1; mexeu(); }
+  try{ ficha=await Arm.importar(arq); if(R.precisaMigrar(ficha)) ficha=R.migrar262(ficha); etapa=NOMES.length-1; mexeu(); }
   catch(e){ alert("Não deu pra importar: "+e.message); }
   ev.target.value="";
 });
@@ -545,6 +506,8 @@ $("#b-seguir").addEventListener("click",()=>{
     if(p){ document.documentElement.dataset.pele=p;
       document.querySelectorAll(".ctrl button[data-pele]").forEach(b=>b.setAttribute("aria-pressed", b.dataset.pele===p)); } }catch{}
   ficha = Arm.carregar(Arm.idAtual()) || fichaNova();
+  if(R.precisaMigrar(ficha)){ ficha=R.migrar262(ficha); Arm.salvar(ficha); }
+  if(!ficha.eco) ficha.eco={nome:"",tipo:"",descricao:""};
   const base = fichaNova();
   for(const k of Object.keys(base)) if(ficha[k]===undefined) ficha[k]=base[k];
   pintar();

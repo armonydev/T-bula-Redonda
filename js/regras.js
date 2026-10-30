@@ -29,7 +29,7 @@ window.RSS = window.RSS || {};
    salva. Pra renomear qualquer coisa, muda só o `nome` — nunca o `id`.
    É por isso que a classe Perito ainda tem id "andarilho".
    ═══════════════════════════════════════════════════════════════════════ */
-const EDICAO = "26.1";
+const EDICAO = "26.2";
 
 /* ───────────────────────── atributos e derivados ───────────────────── */
 const ATRIBUTOS = [
@@ -53,8 +53,9 @@ const somaAtributos = a =>
   ATRIBUTOS.reduce((s, { id }) => s + (a[id] || 0), 0);
 
 /* Vida do Bastião é a única que olha o Nível: +2 por Nível, acumulativo. */
+/* 26.2: Vida = 20 + CON × 3. O Nível NÃO entra. Bastião ganha +5 uma vez. */
 const vidaMaxima = (a, classeId = null, nivel = 1) =>
-  10 + a.CON * 4 + (classeId === "bastiao" ? 2 * nivel : 0);
+  20 + a.CON * 3 + (classeId === "bastiao" ? 5 : 0);
 
 /* Ressonante soma +2 DEPOIS da fórmula. */
 const reservaMaxima = (a, classeId = null) =>
@@ -67,6 +68,19 @@ const defesaAtiva     = (a, carga) => defesaPassiva(a) + carga;
 const pesoMaximo      = (a, mochilas = 0) => a.FOR * 2 + mochilas;
 const reducaoDeDano   = a => Math.floor(a.CON / 2);
 const iniciativa      = a => `1d20 + ${a.DES}`;
+/* 26.2 — combate */
+const desvio          = a => a.DES;
+const ataqueCorpo     = a => a.FOR;
+const ataqueDistancia = a => a.DES;
+const ARMAS = [
+  { id:"desarmado", nome:"Desarmado",            bonus:0 },
+  { id:"faca",      nome:"Faca ou improvisada",  bonus:1 },
+  { id:"espada",    nome:"Espada ou pistola",    bonus:3 },
+  { id:"pesada",    nome:"Arma pesada ou rifle", bonus:5 },
+];
+/* Canalizador: cada 1 de Carga vale +2 no FÍSICO (ataque, desvio, aguentar). Nunca no Eco. */
+const valorDaCarga = (carga, classeId, fisico) =>
+  carga * (fisico && classeId === "canalizador" ? 2 : 1);
 
 /** Fadiga igual ao atributo Carga = Debilitado na hora, sem teste. */
 const fadigaParaDebilitar = a => a.CARGA;
@@ -86,8 +100,11 @@ const pontosDeConcepcao = nivel => 2 + nivel;
 const pontosDeAtributo = (nivel = 1) =>
   PONTOS_ATRIBUTO_CRIACAO + 2 * (Math.max(1, nivel) - 1);
 
-const pontosDePericia = (nivel = 1, pontosDaClasse = 0) =>
-  PONTOS_PERICIA_DA_ORIGEM + pontosDaClasse + (Math.max(1, nivel) - 1);
+/* 26.2: 2 da Origem + 2 da Classe no Nível 1, e +2 por nível depois. */
+const pontosDePericia = (nivel = 1, pontosDaClasse = 2) =>
+  PONTOS_PERICIA_DA_ORIGEM + pontosDaClasse + 2 * (Math.max(1, nivel) - 1);
+/* 26.2: perícia é um número de 0 a 10; o máximo é Nível + 2. */
+const periciaMaxima = nivel => Math.min(10, Math.max(1, nivel) + 2);
 const pontosDeTrilha    = nivel => 1 + Math.floor(nivel / 4);
 const tetoDeLastro      = rankDeTrilha => 2 + Math.max(0, rankDeTrilha - 1);
 
@@ -129,10 +146,17 @@ const PERICIAS = [
   { id:"diplomacia",    nome:"Diplomacia",    attr:"CAR",   cobre:"Negociar, persuadir, pedir favor" },
   { id:"enganacao",     nome:"Enganação",     attr:"CAR",   cobre:"Mentir, blefar, disfarçar intenção" },
   { id:"intimidacao",   nome:"Intimidação",   attr:"CAR",   cobre:"Ameaçar, impor presença, forçar reação por medo" },
+  /* 26.2 — perícias de poder */
+  { id:"transformacao", nome:"Transformação", attr:"CON",   cobre:"Mudar o corpo, adaptar, virar outra forma", poder:true },
+  { id:"projecao",      nome:"Projeção",      attr:"INT",   cobre:"Atirar o poder: fogo, raio, energia", poder:true },
+  { id:"controle",      nome:"Controle",      attr:"INT",   cobre:"Prender, mover, segurar com o poder", poder:true },
+  { id:"protecao",      nome:"Proteção",      attr:"CON",   cobre:"Escudo, pele dura, aguentar com o poder", poder:true },
+  { id:"sentido",       nome:"Sentido",       attr:"INT",   cobre:"Perceber, rastrear e sentir com o poder", poder:true },
 ];
 
-const bonusDePericia = (a, pericia, grauIndice) =>
-  (a[pericia.attr] || 0) + GRAUS[grauIndice].bonus;
+/* 26.2: o valor guardado já é o número que soma. */
+const bonusDePericia = (a, pericia, valor) =>
+  (a[pericia.attr] || 0) + (valor || 0);
 
 /* ───────────────────────── classes ─────────────────────────────────── */
 const CLASSES = [
@@ -141,7 +165,7 @@ const CLASSES = [
     pergunta:"Encosta, aguenta e bate.",
     foco:"Força, Constituição, Destreza",
     pontosPericia:2,
-    bonus:"+1 em Dano Físico, uma vez, e +2 em Vida Máxima a cada Nível (acumulativo).",
+    bonus:"+5 de Vida, uma vez, e +1 nos ataques físicos.",
     nivel1:"Fôlego de Combate — 1×/combate, ação bônus, recupera 2 × Constituição de Vida.",
     nivel5:"Golpe Decisivo — 1×/combate, gasta a Ação Principal inteira para causar Dano em dobro no próximo Acerto que conectar.",
   },
@@ -156,14 +180,22 @@ const CLASSES = [
   },
   {
     // ⚠ id "andarilho" é chave de persistência. O nome mudou pra Perito no 26.1; o id NÃO muda.
-    id:"andarilho", nome:"Perito",
+    id:"andarilho", nome:"Perito (saiu na 26.2)", removida:true,
     pergunta:"Resolve sem bater: investiga, convence, contorna.",
     foco:"Destreza, Carisma, Inteligência",
     pontosPericia:6,
     bonus:"2 dos Pontos de Perícia só gastam em perícias de Carisma ou Inteligência; vantagem em testes de percepção sobre presença de Devaneio.",
     nivel1:"Leitura de Cena — 1×/cena, pede ao Mestre uma pista extra sobre o ambiente ou um NPC.",
     nivel5:"Contato — possui um NPC recorrente acionável por cena.",
+  },  {
+    id:"canalizador", nome:"Canalizador",
+    pergunta:"Usa a Carga pura, no corpo, sem precisar de Eco.",
+    foco:"Carga, Força, Destreza",
+    pontosPericia:2,
+    bonus:"Cada 1 de Carga gasta vale +2 no físico (ataque, desvio, aguentar golpe). No Eco, a Carga vale normal.",
+    nivel1:"Gasta Carga no corpo mesmo sem Eco.", nivel5:"—",
   },
+
 ];
 
 /* ───────────────────────── origens ─────────────────────────────────── */
@@ -226,19 +258,19 @@ const TRILHAS = [
     conceito:"Vários Espíritos Menores com contratos leves, em vez de um único Eco pessoal coerente." },
   { id:"ritualista", nome:"Ritualista", classe:null, cargaMin:4,
     conceito:"Conduz Rituais: conta como várias Vozes sozinho e enxerga Escala e Peso de um Ritual alheio." },
-  { id:"andarilho-t", nome:"Andarilho", classe:["andarilho"], cargaMin:0,
+  { id:"andarilho-t", nome:"Andarilho", classe:["canalizador","andarilho"], cargaMin:0,
     conceito:"Trilha do Perito: movimento, rota e o que se atravessa. Não gasta Carga em Rank nenhum." },
-  { id:"investigador", nome:"Investigador", classe:["andarilho"], cargaMin:0,
+  { id:"investigador", nome:"Investigador", classe:["canalizador","andarilho"], cargaMin:0,
     conceito:"Trilha do Perito: pista, dedução e o que estava escondido. Não gasta Carga em Rank nenhum." },
-  { id:"artifice", nome:"Artífice", classe:["andarilho"], cargaMin:0,
+  { id:"artifice", nome:"Artífice", classe:["canalizador","andarilho"], cargaMin:0,
     conceito:"Trilha do Perito: ferramenta, conserto e improviso material. Não gasta Carga em Rank nenhum." },
   { id:"furia", nome:"Fúria", classe:["bastiao"], cargaMin:0,
     conceito:"Trilha de combate: ganha um Escalonamento de graça em cima da Vida perdida." },
   { id:"punho-ressonante", nome:"Punho Ressonante", classe:["bastiao"], cargaMin:0,
     conceito:"Trilha de combate corpo a corpo com Carga investida no próprio corpo." },
-  { id:"golpe-certeiro", nome:"Golpe Certeiro", classe:["bastiao","andarilho"], cargaMin:0,
+  { id:"golpe-certeiro", nome:"Golpe Certeiro", classe:["bastiao","canalizador","andarilho"], cargaMin:0,
     conceito:"Trilha de precisão: menos golpes, cada um valendo mais." },
-  { id:"inspiracao", nome:"Inspiração", classe:["andarilho"], cargaMin:0,
+  { id:"inspiracao", nome:"Inspiração", classe:["canalizador","andarilho"], cargaMin:0,
     conceito:"Trilha de liderança: o que você dá aos outros vale mais que o que você faz sozinho." },
 ];
 
@@ -259,7 +291,7 @@ function checarCargaDeTrilha(trilha, carga) {
    DENTRO do Limite por Ação. Toda Aplicação custa 1 Ponto de Concepção. */
 const CUSTO_CONCEPCAO_APLICACAO = 1;
 const CUSTO_CONCEPCAO_REFORCO   = 1;
-const APLICACOES_MIN = 2;
+const APLICACOES_MIN = 0; /* 26.2: Aplicações saíram */
 const APLICACOES_MAX = 4;
 
 const APLICACOES = [
@@ -356,7 +388,55 @@ const DC = [
 ];
 const DC_SALVAGUARDA = { leve:12, moderada:15, severa:18 };
 
-window.RSS.R = { EDICAO, ATRIBUTOS, PONTOS_ATRIBUTO_CRIACAO, ATRIBUTO_MIN, ATRIBUTO_TETO_BASE, tetoAtributo, somaAtributos, vidaMaxima, reservaMaxima, limitePorAcao, estouroMaximo, defesaPassiva, defesaAtiva, pesoMaximo, reducaoDeDano, iniciativa, fadigaParaDebilitar, pontosDeConcepcao, pontosDeAtributo, pontosDePericia, pontosDeTrilha, tetoDeLastro, cargaParaRepartir, TETO_DANO_BASE_ECO, GRAUS, custoDoGrau, grauMaximoPorNivel, PERICIAS, bonusDePericia, CLASSES, PONTOS_PERICIA_DA_ORIGEM, ORIGENS, rankDeTrilhaPorNivel, TRILHAS, custoDeTrilhaForaDaClasse, checarCargaDeTrilha, CUSTO_CONCEPCAO_APLICACAO, CUSTO_CONCEPCAO_REFORCO, APLICACOES_MIN, APLICACOES_MAX, APLICACOES, aplicacaoPorId, APLICACOES_COM_REPERTORIO, custoDeRepertorio, formasPorPontos, aplicacaoLiga, LASTRO, pontosDeLastro, DC, DC_SALVAGUARDA };
+/* ───────────────────────── migração 26.1 → 26.2 ─────────────────────── */
+const precisaMigrar = f => !!f && (!f.sistema || f.sistema === "ressonancia") && !!f.atributosBase && f.edicao !== EDICAO;
+function migrar262(f0){
+  const f = JSON.parse(JSON.stringify(f0));
+  const nivel = Math.max(1, f.nivel || 1), teto = periciaMaxima(nivel);
+  const VAL = [0, 2, 3, 4, 5];
+  const per = {};
+  for (const [id, g] of Object.entries(f.pericias || {})) {
+    const v = Math.min(teto, VAL[g] ?? (+g || 0));
+    if (v > 0) per[id] = v;
+  }
+  /* Converter grau em número pode passar do orçamento novo: corta do maior pro menor até caber. */
+  const cls = CLASSES.find(c => c.id === f.classeId);
+  const orc = pontosDePericia(nivel, 2);
+  let tot = Object.values(per).reduce((x, y) => x + y, 0), cortou = false;
+  while (tot > orc) {
+    const [k] = Object.entries(per).sort((x, y) => y[1] - x[1])[0];
+    per[k]--; if (!per[k]) delete per[k]; tot--; cortou = true;
+  }
+  if (cortou) f.anotacoes = ((f.anotacoes || "") + "\n[26.2] As perícias viraram número e foram ajustadas pra caber em " + orc + " pontos. Dá pra redistribuir no Editar.").trim();
+  f.periciasAntigas = f.pericias || {};
+  f.pericias = per;
+  const aps = (f.aplicacoes || []).filter(x => x && x.id);
+  if (!f.eco) {
+    const nomes = aps.map(x => (x.nome || "").trim()).filter(Boolean);
+    const linhas = aps.map(x => {
+      const ap = aplicacaoPorId(x.id), n = (x.nome || "").trim();
+      return "• " + (n ? n + " (" + (ap ? ap.nome : x.id) + ")" : (ap ? ap.nome : x.id)) + (x.nota ? ": " + x.nota : "");
+    });
+    f.eco = {
+      nome: nomes.length === 2 ? nomes.join(" e ") : nomes.length === 1 ? nomes[0]
+          : ((f.conceito || "").length <= 40 ? (f.conceito || "") : (nomes[0] || "")),
+      tipo: nomes.length === 2 ? "Eco duplo" : "",
+      descricao: [f.conceito, ...linhas].filter(Boolean).join("\n"),
+    };
+  }
+  if (aps.length) f.aplicacoesAntigas = aps;
+  f.aplicacoes = [];
+  if (f.classeId === "andarilho") {
+    f.classeId = "canalizador";
+    f.anotacoes = ((f.anotacoes || "") + "\n[26.2] A classe Perito saiu: a ficha virou Canalizador. Troque no Editar se preferir.").trim();
+  }
+  f.lastro = (f.lastro || []).map(l => (l && typeof l === "object") ? l.id : l).filter(Boolean);
+  f.edicaoAntiga = f.edicao || "26.1";
+  f.edicao = EDICAO; f.versao = 4; f.sistema = f.sistema || "ressonancia";
+  return f;
+}
+
+window.RSS.R = { EDICAO, desvio, ataqueCorpo, ataqueDistancia, ARMAS, valorDaCarga, periciaMaxima, precisaMigrar, migrar262, ATRIBUTOS, PONTOS_ATRIBUTO_CRIACAO, ATRIBUTO_MIN, ATRIBUTO_TETO_BASE, tetoAtributo, somaAtributos, vidaMaxima, reservaMaxima, limitePorAcao, estouroMaximo, defesaPassiva, defesaAtiva, pesoMaximo, reducaoDeDano, iniciativa, fadigaParaDebilitar, pontosDeConcepcao, pontosDeAtributo, pontosDePericia, pontosDeTrilha, tetoDeLastro, cargaParaRepartir, TETO_DANO_BASE_ECO, GRAUS, custoDoGrau, grauMaximoPorNivel, PERICIAS, bonusDePericia, CLASSES, PONTOS_PERICIA_DA_ORIGEM, ORIGENS, rankDeTrilhaPorNivel, TRILHAS, custoDeTrilhaForaDaClasse, checarCargaDeTrilha, CUSTO_CONCEPCAO_APLICACAO, CUSTO_CONCEPCAO_REFORCO, APLICACOES_MIN, APLICACOES_MAX, APLICACOES, aplicacaoPorId, APLICACOES_COM_REPERTORIO, custoDeRepertorio, formasPorPontos, aplicacaoLiga, LASTRO, pontosDeLastro, DC, DC_SALVAGUARDA };
 
 /* ponte pro ficha.js da câmara, que já destrutura window.RSS.REGRAS */
 /* Lê a Classe da ficha aberta: sem isso o criador dizia Reserva 38 e a

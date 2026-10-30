@@ -87,7 +87,11 @@ function card(f){
   const retrato = f.retrato
     ? `<img src="${esc(f.retrato)}" alt="" onerror="this.remove()">`
     : `<svg viewBox="0 0 24 24"><use href="#i-carga"/></svg>`;
+  const velha = R.precisaMigrar(f);
   return `<article class="card-f ${falta.length?"incompleta":""}" data-id="${esc(f.id)}">
+    ${velha?`<div class="old-26" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+      <span style="background:var(--vida,#ff5a7a);color:#111;font-weight:800;padding:2px 8px;border-radius:6px;font-size:.8em">OLD · ${esc(f.edicao||"26.1")}</span>
+      <button class="bt" type="button" data-migrar="${esc(f.id)}">Atualizar pra 26.2</button></div>`:""}
     <div class="cabeca-f">
       <div class="retrato-mini">${retrato}<span class="nv">${f.nivel||1}</span></div>
       <div class="quem"><b>${esc(f.nome)||"Sem nome"}</b>
@@ -103,7 +107,7 @@ function card(f){
           <div><b>${R.vidaMaxima(a,f.classeId,f.nivel||1)}</b><span>Vida</span></div>
           <div><b>${R.reservaMaxima(a,f.classeId)}</b><span>Reserva</span></div>
           <div><b>${R.limitePorAcao(a)}</b><span>Limite</span></div>
-          <div><b>${R.defesaPassiva(a)}</b><span>Defesa</span></div>
+          <div><b>${R.desvio(a)}</b><span>Desvio</span></div>
         </div>`}
     <div class="acoes">
       ${falta.length
@@ -256,6 +260,9 @@ document.addEventListener("click", ev=>{
     Arm.marcarAtual(el.dataset.editar);
     location.href = ((sis && sis.criador) || "criar.html") + "?id=" + encodeURIComponent(el.dataset.editar);
     return; }
+  if((el=q("[data-migrar]"))){
+    const f = Arm.carregar(el.dataset.migrar); if(!f) return;
+    Arm.salvar(R.migrar262(f)); pintar(); return; }
   if((el=q("[data-exportar]"))){ const f=Arm.carregar(el.dataset.exportar); if(f) Arm.exportar(f); return; }
   if((el=q("[data-apagar]"))){
     const f = Arm.carregar(el.dataset.apagar); if(!f) return;

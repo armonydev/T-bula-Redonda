@@ -16,12 +16,13 @@ function daMemoria(){
     if(o && o.fixo) for(const [k,v] of Object.entries(o.fixo)) a[k]=(a[k]||0)+v;
     for(const [k,v] of Object.entries(f.escolhaOrigem||{})) a[k]=(a[k]||0)+v;
     if(c && c.bonusCarga) a.CARGA=(a.CARGA||0)+c.bonusCarga;
-    return { attrs:a, nivel:f.nivel||1, nome:f.nome||"Sem nome", salva:f, classeId:f.classeId };
+    const vista = R26.precisaMigrar(f) ? R26.migrar262(f) : f;
+    return { attrs:a, nivel:f.nivel||1, nome:f.nome||"Sem nome", salva:f, vista, classeId:vista.classeId };
   }catch{ return null; }
 }
 const base = daMemoria() || THEODOR;
 const ficha = R.ficha = { attrs:base.attrs, vida:0, carga:0, nivel:base.nivel, nome:base.nome,
-                          classeId:base.classeId||null, salva:base.salva||null };
+                          classeId:base.classeId||null, salva:base.salva||null, vista:base.vista||null };
 window.RSS.ficha = ficha;   // a ponte do REGRAS lê daqui
 if (base.salva){
   const R26 = window.RSS.R, f0 = base.salva;
@@ -47,10 +48,23 @@ if (base.salva){
   /* O PODER. Sem isto o jogador montava "Ferrugem" no criador, abria a ficha
      e lia "Razão e Emoção" — o Eco do Theodor. Era a primeira coisa que ele
      ia notar, e a que mais faria parecer que o site está quebrado. */
-  if (f0.conceito) {
-    põe("rs-conceito", f0.conceito);
-    põe("rs-conceito-sub", "conceito · " + (f0.aplicacoes||[]).length + " Aplicações");
-    põe("rs-aba-eco", "Poder");
+  const v0 = base.vista || f0, eco = v0.eco || {};
+  { const m = document.getElementById("rs-moeda"); if (m) m.textContent = +(f0.moeda || 0); }
+  if (R26.precisaMigrar(f0)) {
+    const ban = document.createElement("div");
+    ban.className = "old-26";
+    ban.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border:2px solid var(--vida);border-radius:10px";
+    ban.innerHTML = `<b style="background:var(--vida);color:#111;padding:2px 8px;border-radius:6px">OLD · ${f0.edicao||"26.1"}</b>
+      <span style="flex:1;min-width:180px">Esta ficha está no modelo antigo. Os números abaixo já usam a 26.2.</span>
+      <button class="botao" type="button" id="b-migrar">Atualizar pra 26.2</button>`;
+    const alvo = document.getElementById("attrs"); if (alvo) alvo.before(ban);
+    ban.querySelector("#b-migrar").addEventListener("click", () => {
+      window.RSS.Arm.salvar(R26.migrar262(f0)); location.reload(); });
+  }
+  if (eco.nome || f0.conceito) {
+    põe("rs-conceito", eco.nome || f0.conceito);
+    põe("rs-conceito-sub", eco.tipo || "Eco");
+    põe("rs-aba-eco", "Eco");
   }
   /* História: as anotações do jogador no lugar do passado do Theodor. */
   const hist = document.getElementById("rs-historia");
@@ -62,8 +76,8 @@ if (base.salva){
     const t0 = R26.TRILHAS.find(x=>x.id===f0.trilhaId);
     if (t0) partes.push(["Trilha — " + t0.nome, t0.conceito]);
     (f0.lastro||[]).forEach(id => {
-      const l = R26.LASTRO.find(x=>x.id===id);
-      if (l) partes.push(["Lastro", l.nome]);
+      const l = R26.LASTRO.find(x=>x.id===(id&&id.id||id));
+      if (l) partes.push(["Lastro (desativado na 26.2)", l.nome]);
     });
     if (f0.anotacoes) partes.push(["Anotações", f0.anotacoes]);
     if (partes.length) hist.innerHTML = partes.map(([t,d]) =>
@@ -71,29 +85,17 @@ if (base.salva){
   }
 
   const lista = document.getElementById("rs-aplicacoes");
-  if (lista && (f0.aplicacoes||[]).length) {
-    const seg = s => String(s ?? "").replace(/[&<>"']/g, c =>
+  if (lista) {
+    const seg = t => String(t ?? "").replace(/[&<>"']/g, c =>
       ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-    const lim = R26.limitePorAcao(base.attrs);
-    lista.innerHTML = f0.aplicacoes.map(ap => {
-      const x = R26.aplicacaoPorId(ap.id); if (!x) return "";
-      const cb = x.custoBaseTexto || x.custoBase;
-      const linha = [];
-      if (x.danoBase) linha.push("Dano Base " + x.danoBase);
-      else if (x.danoBaseTexto) linha.push("Dano " + x.danoBaseTexto);
-      linha.push("Custo Base " + cb);
-      linha.push(x.duracao);
-      const det = [];
-      if (typeof x.custoBase === "number" && (x.danoBase || x.danoBaseTexto))
-        det.push("Sobram " + (lim - x.custoBase) + " de Carga pra repartir entre Acerto e Dano.");
-      if (ap.reforcos) det.push(ap.reforcos + " Reforço(s) comprado(s).");
-      if ((ap.formas||1) > 1) det.push("Repertório de " + ap.formas + " formas, uma de cada vez.");
-      if (ap.nota) det.push(ap.nota);
-      const titulo = ap.nome ? `${seg(ap.nome)} <small class="apl-tipo">${seg(x.nome)}</small>` : seg(x.nome);
-      return `<button class="item" aria-expanded="false" data-tilt><b>${titulo}</b>` +
-             `<span>${seg(linha.join(" · "))}</span>` +
-             `<span class="detalhe"><em>${seg(det.join(" "))||seg(x.faz)}</em></span></button>`;
-    }).join("");
+    const a = base.attrs, I = a.INT, C = a.CARGA;
+    const tab = [["Ataca", `1d20 + INT ${I} + Carga gasta`], ["Ataca com o corpo", "1d20 + FOR ou DES + Carga gasta"],
+      ["Reforça / Protege", `+Carga gasta no atributo, por ${I} rodadas`], ["Transforma", "tamanho pela Carga + Carga no atributo da forma"],
+      ["Prende", `1d20 + INT ${I} + Carga, contra 1d20 + FOR`], ["Cura", "Carga gasta = Vida; 5 recupera um membro"],
+      ["Percebe", `1d20 + INT ${I} + Carga gasta`], ["Área / teleguiado", "+2 de Carga cada"]];
+    lista.innerHTML = `<div class="item"><b>O que faz</b><span style="white-space:pre-wrap">${seg(eco.descricao || "Descreva o Eco no Editar da ficha.")}</span></div>` +
+      `<button class="item" aria-expanded="false" data-tilt><b>As contas do poder</b><span>no máximo ${C} de Carga por ação</span>` +
+      `<span class="detalhe"><em>${tab.map(([k,v]) => `<b>${k}:</b> ${seg(v)}`).join("<br>")}</em></span></button>`;
   }
 }
 ficha.vida = REGRAS.vidaMaxima(ficha.attrs); ficha.carga = REGRAS.reserva(ficha.attrs);
@@ -108,24 +110,20 @@ const ATTRS = [
 ];
 const COR = Object.fromEntries(ATTRS.map(([k,,,c]) => [k,c]));
 const RGB = { FOR:"255,144,87", DES:"125,220,150", CON:"255,90,122", INT:"187,140,255", CARGA:"86,214,234", CAR:"255,200,87" };
-const GRAUS = [["destreinado",0],["treinado",2],["adepto",4],["especialista",6],["mestre",8]];
-// ⚠ lista provisória — trocar pelas 15 oficiais do livro
-const PERICIAS = [
-  ["Luta","FOR",0,"i-forca"],["Atletismo","FOR",1,"i-forca"],["Pontaria","DES",2,"i-destreza"],
-  ["Acrobacia","DES",1,"i-destreza"],["Furtividade","DES",0,"i-destreza"],["Fortitude","CON",1,"i-constituicao"],
-  ["Investigação","INT",3,"i-busca"],["Ocultismo","INT",2,"i-carga"],["Tecnologia","INT",0,"i-limite"],
-  ["Medicina","INT",0,"i-vida"],["Percepção","INT",2,"i-busca"],["Intuição","CAR",1,"i-carisma"],
-  ["Persuasão","CAR",3,"i-carisma"],["Enganação","CAR",2,"i-carisma"],["Intimidação","CAR",1,"i-escudo"],
-];
+const ICO_PER = { FOR:"i-forca", DES:"i-destreza", CON:"i-constituicao", INT:"i-inteligencia", CARGA:"i-carga", CAR:"i-carisma" };
+const R26 = window.RSS.R;
+const valPer = id => { const v = ficha.vista || ficha.salva; return +((v && v.pericias && v.pericias[id]) || 0); };
+const FISICO = new Set(["FOR","DES","CON"]);
 const ico = id => `<svg viewBox="0 0 24 24"><use href="#${id}"/></svg>`;
 
 function derivados(animar){
   const a = ficha.attrs, vm = REGRAS.vidaMaxima(a), rm = REGRAS.reserva(a);
   $("#x-vida").textContent = vm; $("#x-res").textContent = rm;
   $("#x-lim").textContent = REGRAS.limite(a);
-  $("#x-def").textContent = REGRAS.defesaPassiva(a);
+  $("#x-def").textContent = "+" + R26.desvio(a);
+  $("#x-alc").textContent = a.FOR + " / " + a.DES;
   $("#x-peso").textContent = REGRAS.pesoMaximo(a);
-  $("#x-alc").textContent = REGRAS.alcance(0)+"m";
+
   const nv = $("#n-vida"), nr = $("#n-res");
   if (animar){
     R.Anim.numero(nv, parseInt(nv.textContent)||0, ficha.vida, 560, v => v);
@@ -143,7 +141,7 @@ function montarAttrs(){
     const b = document.createElement("button");
     b.type = "button"; b.className = "atr "+cl; b.style.setProperty("--cor",cor); b.dataset.attr = k;
     b.innerHTML = ico(ic)+`<span class="v">${ficha.attrs[k]}</span><span class="k">${nome}</span>`;
-    b.addEventListener("click", () => abrir({titulo:nome, chave:k, grau:0, tipo:"teste de atributo"}));
+    b.addEventListener("click", () => abrir({titulo:nome, chave:k, bonus:0, fisico:FISICO.has(k), tipo:"teste de atributo"}));
     b.addEventListener("pointerenter", () => {
       R.Som.bip("hover");
       const r = b.getBoundingClientRect();
@@ -158,44 +156,101 @@ function montarAttrs(){
 }
 function montarPericias(){
   const box = $("#pers"); box.innerHTML = "";
-  for (const [nome,chave,g,ic] of PERICIAS){
+  for (const p of R26.PERICIAS){
+    const v = valPer(p.id), chave = p.attr;
     const b = document.createElement("button");
     b.type = "button"; b.className = "per";
-    b.innerHTML = `<span class="bolinha" style="--cor:${COR[chave]}">${ico(ic)}</span>
-      <span class="t"><b>${nome}</b><i>${GRAUS[g][0]}</i></span>
-      <span class="b">+${ficha.attrs[chave]+GRAUS[g][1]}</span>`;
-    b.addEventListener("click", () => abrir({titulo:nome, chave, grau:GRAUS[g][1], tipo:"teste de perícia"}));
+    b.innerHTML = `<span class="bolinha" style="--cor:${COR[chave]}">${ico(ICO_PER[chave])}</span>
+      <span class="t"><b>${p.nome}</b><i>${chave}${v ? " + " + v : ""}${p.poder ? " · poder" : ""}</i></span>
+      <span class="b">+${ficha.attrs[chave] + v}</span>`;
+    b.addEventListener("click", () => abrir({titulo:p.nome, chave, bonus:v, fisico:FISICO.has(chave) && !p.poder, tipo:"perícia"}));
     box.append(b);
   }
 }
 
-/*── diálogo ──*/
-let pend = null;
-function abrir(t){
-  pend = t; R.Som.bip("clique");
-  const lim = Math.min(REGRAS.limite(ficha.attrs), ficha.carga);
-  $("#dlg-t").textContent = t.titulo; $("#dlg-tipo").textContent = t.tipo;
-  $("#dlg-l").textContent = lim;
-  const r = $("#dlg-r"); r.max = lim; r.value = 0;
-  divisao(); $("#veu").classList.add("on"); $("#dlg-ok").focus();
+/*── barra de rolagem 26.2: clicou, rolou. Carga e arma ficam aqui em cima ──*/
+const barra = { carga:0, arma:0 };
+function montarBarra(){
+  if ($("#barra-rolar")) return;
+  const el = document.createElement("div");
+  el.id = "barra-rolar"; el.className = "cartao";
+  el.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;margin:10px 0";
+  el.innerHTML = `
+    <span style="display:flex;gap:6px;align-items:center"><b>Carga na rolagem</b>
+      <button class="botao peq calado" type="button" data-bc="-1" aria-label="Menos Carga">−</button>
+      <b id="bc-v" style="min-width:2ch;text-align:center;font-size:1.2em">0</b>
+      <button class="botao peq calado" type="button" data-bc="1" aria-label="Mais Carga">+</button></span>
+    <label style="display:flex;gap:6px;align-items:center"><b>Arma</b>
+      <select id="bc-arma">${R26.ARMAS.map((x,i) => `<option value="${i}">${x.nome} +${x.bonus}</option>`).join("")}</select></label>
+    <span style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="botao peq" type="button" data-rapido="corpo">Ataque perto (FOR)</button>
+      <button class="botao peq" type="button" data-rapido="longe">Ataque longe (DES)</button>
+      <button class="botao peq" type="button" data-rapido="desvio">Desvio (DES)</button>
+      <button class="botao peq" type="button" data-rapido="poder">Poder (INT)</button>
+      <button class="botao peq calado" type="button" id="b-chat">Copiar pro chat</button></span>
+    <small style="flex-basis:100%;opacity:.75">Clicou num atributo, perícia ou botão: rola na hora. 20 natural anula o dado do oponente
+      (se ele não tirar 20 também). 1 natural: o teu dado não conta.</small>`;
+  const alvo = $("#attrs"); alvo.before(el);
+  el.addEventListener("click", ev => {
+    const b = ev.target.closest("[data-bc]");
+    if (b){ const lim = Math.min(REGRAS.limite(ficha.attrs), ficha.carga);
+      barra.carga = Math.max(0, Math.min(lim, barra.carga + (+b.dataset.bc))); $("#bc-v").textContent = barra.carga; return; }
+    const r = ev.target.closest("[data-rapido]");
+    if (r){
+      const arma = R26.ARMAS[barra.arma].bonus, bast = ficha.classeId === "bastiao" ? 1 : 0;
+      const T = { corpo:{titulo:"Ataque perto", chave:"FOR", bonus:arma + bast, fisico:true, tipo:"ataque"},
+                  longe:{titulo:"Ataque longe", chave:"DES", bonus:arma + bast, fisico:true, tipo:"ataque"},
+                  desvio:{titulo:"Desvio", chave:"DES", bonus:0, fisico:true, tipo:"desvio"},
+                  poder:{titulo:"Poder", chave:"INT", bonus:0, fisico:false, tipo:"poder do Eco"} }[r.dataset.rapido];
+      return abrir(T);
+    }
+    if (ev.target.closest("#b-chat")) return copiarPraChat(ev.target.closest("#b-chat"));
+  });
+  el.querySelector("#bc-arma").addEventListener("change", e => { barra.arma = +e.target.value; });
 }
-const fechar = () => { $("#veu").classList.remove("on"); pend = null; };
-function divisao(){
-  const g = +$("#dlg-r").value; $("#dlg-g").textContent = g;
-  const s = $("#dlg-s"); s.max = g; if (+s.value > g) s.value = g;
-  $("#dlg-ac").textContent = +s.value; $("#dlg-dn").textContent = g - +s.value;
+function textoPraChat(){
+  const f = ficha.vista || ficha.salva || {}, a = ficha.attrs, eco = f.eco || {};
+  const itens = (ficha.salva && ficha.salva.itens) || [];
+  return [
+    `Nome: ${ficha.nome}${f.descricao ? ", " + f.descricao : ""}`,
+    `Idade: ${f.idade || ""}`, `Nacionalidade: ${f.nacionalidade || ""}`, `Nível: ${ficha.nivel}`, "",
+    `Força: ${a.FOR}`, `Destreza: ${a.DES}`, `Constituição: ${a.CON}`, `Inteligência: ${a.INT}`, `Carga: ${a.CARGA}`, `Carisma: ${a.CAR}`, "",
+    `Vida: ${REGRAS.vidaMaxima(a)}`, `Reserva de Carga: ${REGRAS.reserva(a)}`, "",
+    `Inventário:`, ...(itens.length ? itens.map(i => `[${i.qtd || 1}] ${i.nome}`) : ["—"]),
+    `Moeda: ${(ficha.salva && ficha.salva.moeda) || 0}`, "",
+    `Ecos:`, `(Nome) ${eco.nome || f.conceito || ""}`, `(Tipo) ${eco.tipo || ""}`,
+  ].join("\n");
+}
+async function copiarPraChat(botao){
+  const t = textoPraChat();
+  try{ await navigator.clipboard.writeText(t); }
+  catch{ const x = document.createElement("textarea"); x.value = t; x.style.position = "fixed"; x.style.opacity = "0";
+    document.body.append(x); x.select(); try{ document.execCommand("copy"); }catch{} x.remove(); }
+  if (botao){ const antes = botao.textContent; botao.textContent = "Copiado"; setTimeout(() => botao.textContent = antes, 1400); }
 }
 
+/*── diálogo antigo: não abre mais. Rolar é um clique. ──*/
+function abrir(t){
+  R.Som.bip("clique");
+  const gasto = Math.min(barra.carga, ficha.carga);
+  if (gasto){ ficha.carga = Math.max(0, ficha.carga - gasto); R.Anim.delta($("#n-res"), -gasto); }
+  barra.carga = 0; const v = $("#bc-v"); if (v) v.textContent = 0;
+  derivados(true);
+  rolar(t, gasto);
+}
+const fechar = () => { $("#veu").classList.remove("on"); };
+
 /*── rolagem ──*/
-function rolar(t, noAcerto, noDano, dc){
+function rolar(t, gasto){
   const atrib = ficha.attrs[t.chave];
   const dado = 1 + Math.floor(Math.random()*20);
-  const soma = dado + atrib + t.grau + noAcerto;
+  const cv = R26.valorDaCarga(gasto, ficha.classeId, t.fisico);
+  const soma = (dado === 1 ? 0 : dado) + atrib + (t.bonus||0) + cv;
   const face = $("#r-face"), lance = $("#lance");
   face.style.background = COR[t.chave];
   $("#r-q").textContent = t.titulo;
   const ps = ["1d20", t.chave.toLowerCase()];
-  if (t.grau) ps.push("grau"); if (noAcerto) ps.push("carga");
+  if (t.bonus) ps.push("bônus"); if (gasto) ps.push("carga");
   $("#r-d").textContent = ps.join(" + ");
   $("#r-tot").textContent = "—"; $("#r-cont").textContent = "";
   $("#r-fita").textContent = "rolando…"; $("#r-fita").className = "fita ok";
@@ -207,25 +262,24 @@ function rolar(t, noAcerto, noDano, dc){
     if (i < passos) return void setTimeout(girar, 26 + i*10);
     lance.classList.remove("girando");
     face.textContent = dado;
-    const bom = soma >= dc;
     R.Anim.numero($("#r-tot"), 0, soma, 420);
-    let c = `${dado} no dado + ${atrib} ${t.chave.toLowerCase()}`;
-    if (t.grau)   c += ` + ${t.grau} grau`;
-    if (noAcerto) c += ` + ${noAcerto} carga`;
-    if (noDano)   c += ` · ${noDano} guardados no dano`;
+    let c = `${dado === 1 ? "dado não conta" : dado + " no dado"} + ${atrib} ${t.chave.toLowerCase()}`;
+    if (t.bonus) c += ` + ${t.bonus} bônus`;
+    if (gasto)   c += ` + ${cv} da carga (${gasto} gasta)`;
     $("#r-cont").textContent = c;
     const f = $("#r-fita");
-    f.className = "fita " + (dado===20||dado===1 ? "cri" : bom ? "ok" : "no");
-    f.textContent = dado===20 ? `crítico! passou na DC ${dc}`
-                  : dado===1  ? `falha crítica na DC ${dc}`
-                  : `${bom?"passou":"falhou"} na DC ${dc}`;
+    f.className = "fita " + (dado===20||dado===1 ? "cri" : "ok");
+    f.textContent = dado===20 ? "20 natural: anula o dado do oponente (se ele não tirar 20 também)"
+                  : dado===1  ? "1 natural: o teu dado não conta, vale só o bônus"
+                  : t.tipo === "ataque" ? "ataque: o alvo desvia com 1d20 + DES. Falhou: dano = ataque − CON"
+                  : t.tipo === "desvio" ? "desvio: empatou ou passou o ataque, não toma nada"
+                  : "total da rolagem";
     if (dado === 20){
       R.Som.bip("critico"); R.Camera.batida(1.4);
       const r = face.getBoundingClientRect();
       R.Po.jorro("faisca", r.left+r.width/2, r.top+r.height/2, 30, "255,200,87");
       const tt = $("#r-tot"); tt.classList.add("estourar"); setTimeout(() => tt.classList.remove("estourar"), 420);
     } else if (dado === 1){
-      // nat 1: congela, corrompe, volta. Sem flash.
       R.Som.bip("erro");
       document.body.classList.add("congelado");
       setTimeout(() => document.body.classList.remove("congelado"), 170);
@@ -233,7 +287,7 @@ function rolar(t, noAcerto, noDano, dc){
       R.Corrupcao.set(4, 1200);
       R.Falha.disparar(3);
       R.Camera.aplicar({ tremor:.7, zoom:1.01, distorcao:.5, duracao:900 });
-    } else R.Som.bip(bom ? "guia" : "erro");
+    } else R.Som.bip("guia");
     R.Segredos?.rolagem(dado);
   })();
 }
@@ -276,29 +330,8 @@ function subirNivel(){
 R.Ficha = { montar(){
   montarAttrs(); montarPericias(); derivados(false);
 
-  // régua de DC do livro — o Mestre escolhe, o código não decide
-  const sel = $("#dlg-dc");
-  REGRAS.DC.forEach(([nome,v]) => {
-    const o = document.createElement("option");
-    o.value = v; o.textContent = `${nome} · DC ${v}`;
-    if (v === 15) o.selected = true;
-    sel.append(o);
-  });
-
-  $("#dlg-r").addEventListener("input", divisao);
-  $("#dlg-s").addEventListener("input", divisao);
+  montarBarra();
   $("#dlg-x").addEventListener("click", fechar);
-  $("#veu").addEventListener("click", e => { if (e.target.id === "veu") fechar(); });
-  addEventListener("keydown", e => { if (e.key === "Escape") fechar(); });
-
-  $("#dlg-ok").addEventListener("click", () => {
-    if (!pend) return;
-    const t = pend, gasto = +$("#dlg-r").value, noAcerto = +$("#dlg-s").value, dc = +$("#dlg-dc").value;
-    fechar();
-    if (gasto){ ficha.carga = Math.max(0, ficha.carga-gasto); R.Anim.delta($("#n-res"), -gasto); }
-    derivados(true);
-    rolar(t, noAcerto, gasto-noAcerto, dc);
-  });
   $("#r-x").addEventListener("click", () => $("#result").classList.remove("on"));
 
   $("#descansar").addEventListener("click", () => {
@@ -362,7 +395,7 @@ R.Ficha = { montar(){
         const tp = I.TIPOS[it.tipo] || I.TIPOS.comum;
         return `<div class="item-fic ${it.equipado ? "on" : ""} t-${seg(it.tipo || "comum")}">
           <div class="cabeca-i">
-            <b>${seg(it.nome)}${it.tipo && it.tipo !== "comum"
+            <b>${(it.qtd||1) > 1 ? `[${it.qtd}] ` : ""}${seg(it.nome)}${it.tipo && it.tipo !== "comum"
               ? `<span class="selo-tipo">${seg(tp.rotulo)}</span>` : ""}${it.preso
               ? `<span class="selo-tipo preso">não sai</span>` : ""}</b>
             <span class="linha">Peso ${it.peso}${b.length ? " · " + seg(b.join(" · ")) : ""}</span>
@@ -376,12 +409,19 @@ R.Ficha = { montar(){
           </div></div>`;}).join("")
         : `<p class="nada-itens">Nenhum item ainda. Cole um código aí embaixo.</p>`}</div>
 
-      <details class="colar-item" ${lista.length ? "" : "open"}>
-        <summary>Colar o código de um item</summary>
-        <p class="explica-i">Um item cabe em 40 caracteres. Dá pra colar um só, ou vários de uma vez
-          entre colchetes. Só <b>nome</b> é obrigatório.</p>
+      <div class="item-rapido" style="display:flex;gap:6px;flex-wrap:wrap;align-items:end;margin:10px 0">
+        <label style="flex:1;min-width:140px"><small>Item</small><br><input id="ir-nome" type="text" placeholder="Machado de duas mãos" style="width:100%"></label>
+        <label><small>Peso</small><br><input id="ir-peso" type="number" min="0" value="0" style="width:4.5em"></label>
+        <label><small>Qtd</small><br><input id="ir-qtd" type="number" min="1" value="1" style="width:4.5em"></label>
+        <button class="botao" type="button" id="ir-add">+ Item</button>
+        <label style="margin-left:auto"><small>Moeda</small><br><input id="ir-moeda" type="number" value="${+(ficha.salva.moeda||0)}" style="width:6em"></label>
+      </div>
+      <details class="colar-item">
+        <summary>Colar uma lista de itens</summary>
+        <p class="explica-i">Escreve do jeito normal, um por linha ou separado por <b>;</b>:
+          <code>Machado de duas mãos, peso 2; [3] Orbe de retorno, peso 1</code>. O código JSON do Mestre também funciona.</p>
         <textarea id="item-json" rows="3" spellcheck="false"
-          placeholder='{"nome":"Corda de cânhamo","peso":1}'></textarea>
+          placeholder="Machado de duas mãos (Ragnir), peso 2; Bolsa com mantimentos, peso 1"></textarea>
         <p class="aviso-i" id="item-aviso"></p>
         <div class="acoes-i">
           <button class="botao" type="button" id="item-add">Adicionar</button>
@@ -460,6 +500,11 @@ R.Ficha = { montar(){
           bonus:{ reducao:2, defesa:-2, iniciativa:-1 } },
       ], true);
       cx.focus(); return; }
+    if(ev.target.closest("#ir-add") && lista){
+      const n = document.getElementById("ir-nome");
+      const it = I.normalizar({ nome:n.value, peso:+document.getElementById("ir-peso").value, qtd:+document.getElementById("ir-qtd").value });
+      if(!it){ n.focus(); return; }
+      lista.push(it); return salvarItens(); }
     if(ev.target.closest("#item-add") && lista){
       const cx = document.getElementById("item-json");
       const aviso = document.getElementById("item-aviso");
@@ -474,6 +519,12 @@ R.Ficha = { montar(){
         : `${r.itens.length} itens entraram na ficha.`;
         a2.className = "aviso-i bom"; }
       return; }
+  });
+  document.addEventListener("change", ev => {
+    if(ev.target.id === "ir-moeda" && ficha.salva){ ficha.salva.moeda = +ev.target.value || 0; window.RSS.Arm.salvar(ficha.salva); const m = document.getElementById("rs-moeda"); if (m) m.textContent = ficha.salva.moeda; }
+  });
+  document.addEventListener("keydown", ev => {
+    if(ev.key === "Enter" && ev.target.id === "ir-nome"){ const b = document.getElementById("ir-add"); if(b) b.click(); }
   });
   pintarItens();
 

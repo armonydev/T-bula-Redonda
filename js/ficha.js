@@ -16,13 +16,13 @@ function daMemoria(){
     if(o && o.fixo) for(const [k,v] of Object.entries(o.fixo)) a[k]=(a[k]||0)+v;
     for(const [k,v] of Object.entries(f.escolhaOrigem||{})) a[k]=(a[k]||0)+v;
     if(c && c.bonusCarga) a.CARGA=(a.CARGA||0)+c.bonusCarga;
-    const vista = R26.precisaMigrar(f) ? R26.migrar262(f) : f;
-    return { attrs:a, nivel:f.nivel||1, nome:f.nome||"Sem nome", salva:f, vista, classeId:vista.classeId };
+    const vista = R26.precisaMigrar(f) ? R26.migrar(f) : f;
+    return { attrs:a, nivel:f.nivel||1, nome:f.nome||"Sem nome", salva:f, vista, classeId:vista.classeId, trilhaId:vista.trilhaId };
   }catch{ return null; }
 }
 const base = daMemoria() || THEODOR;
 const ficha = R.ficha = { attrs:base.attrs, vida:0, carga:0, nivel:base.nivel, nome:base.nome,
-                          classeId:base.classeId||null, salva:base.salva||null, vista:base.vista||null };
+                          classeId:base.classeId||null, trilhaId:base.trilhaId||null, salva:base.salva||null, vista:base.vista||null };
 window.RSS.ficha = ficha;   // a ponte do REGRAS lê daqui
 if (base.salva){
   const R26 = window.RSS.R, f0 = base.salva;
@@ -55,11 +55,11 @@ if (base.salva){
     ban.className = "old-26";
     ban.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border:2px solid var(--vida);border-radius:10px";
     ban.innerHTML = `<b style="background:var(--vida);color:#111;padding:2px 8px;border-radius:6px">OLD · ${f0.edicao||"26.1"}</b>
-      <span style="flex:1;min-width:180px">Esta ficha está no modelo antigo. Os números abaixo já usam a 26.2.</span>
-      <button class="botao" type="button" id="b-migrar">Atualizar pra 26.2</button>`;
+      <span style="flex:1;min-width:180px">Esta ficha está no modelo antigo. Os números abaixo já usam a ${R26.EDICAO}. Atualizar grava a conversão na ficha (o que mudou vai pras Anotações).</span>
+      <button class="botao" type="button" id="b-migrar">Atualizar pra ${R26.EDICAO}</button>`;
     const alvo = document.getElementById("attrs"); if (alvo) alvo.before(ban);
     ban.querySelector("#b-migrar").addEventListener("click", () => {
-      window.RSS.Arm.salvar(R26.migrar262(f0)); location.reload(); });
+      window.RSS.Arm.salvar(R26.migrar(f0)); location.reload(); });
   }
   if (eco.nome || f0.conceito) {
     põe("rs-conceito", eco.nome || f0.conceito);
@@ -73,12 +73,15 @@ if (base.salva){
       ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
     const partes = [];
     if (f0.descricao) partes.push(["Quem ele é", f0.descricao]);
-    const t0 = R26.TRILHAS.find(x=>x.id===f0.trilhaId);
+    const vv = base.vista || f0;
+    const t0 = R26.TRILHAS.find(x=>x.id===vv.trilhaId);
     if (t0) partes.push(["Trilha — " + t0.nome, t0.conceito]);
-    (f0.lastro||[]).forEach(id => {
-      const l = R26.LASTRO.find(x=>x.id===(id&&id.id||id));
-      if (l) partes.push(["Lastro (desativado na 26.2)", l.nome]);
+    (vv.lastros||[]).forEach(l => {
+      const fam = R26.FAMILIAS_LASTRO.find(x=>x.id===l.familia);
+      partes.push(["Lastro — " + (fam ? fam.nome : l.familia), l.texto || "—"]);
     });
+    if ((vv.lastros||[]).length || typeof vv.folego === "number")
+      partes.push(["Fôlego " + (vv.folego ?? 1) + "/" + R26.FOLEGO_MAX, "Ganha 1 quando um Lastro atrapalha. Gasta: +3 numa rolagem · tira 1 Fadiga · +2 de Carga · os 3 pra ficar de pé com 1 de Vida."]);
     if (f0.anotacoes) partes.push(["Anotações", f0.anotacoes]);
     if (partes.length) hist.innerHTML = partes.map(([t,d]) =>
       `<div class="item"><b>${seg0(t)}</b><span>${seg0(d)}</span></div>`).join("");
@@ -244,7 +247,7 @@ const fechar = () => { $("#veu").classList.remove("on"); };
 function rolar(t, gasto){
   const atrib = ficha.attrs[t.chave];
   const dado = 1 + Math.floor(Math.random()*20);
-  const cv = R26.valorDaCarga(gasto, ficha.classeId, t.fisico);
+  const cv = R26.valorDaCarga(gasto, ficha.classeId, t.fisico, ficha.trilhaId);
   const soma = (dado === 1 ? 0 : dado) + atrib + (t.bonus||0) + cv;
   const face = $("#r-face"), lance = $("#lance");
   face.style.background = COR[t.chave];

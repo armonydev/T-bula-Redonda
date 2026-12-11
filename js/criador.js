@@ -10,11 +10,11 @@ const ico = id => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#${id}
 const ICONE = { FOR:"i-forca", DES:"i-destreza", CON:"i-constituicao", INT:"i-inteligencia", CARGA:"i-carga", CAR:"i-carisma" };
 
 const fichaNova = () => ({
-  id:Arm.novoId(), versao:4, edicao:R.EDICAO, sistema:"ressonancia",
+  id:Arm.novoId(), versao:5, edicao:R.EDICAO, sistema:"ressonancia", tier:0,
   nome:"", nivel:1, retrato:"", conceito:"", descricao:"",
   atributosBase:Object.fromEntries(R.ATRIBUTOS.map(a=>[a.id,R.ATRIBUTO_MIN])),
   escolhaOrigem:{}, origemId:null, classeId:null,
-  pericias:{}, aplicacoes:[], eco:{nome:"",tipo:"",descricao:""}, trilhaId:null, lastro:[], anotacoes:"", vezesEstourado:0,
+  pericias:{}, aplicacoes:[], eco:{nome:"",tipo:"",descricao:""}, trilhaId:null, lastro:[], lastros:[], folego:1, anotacoes:"", vezesEstourado:0,
 });
 
 let ficha=null, etapa=0;
@@ -35,7 +35,11 @@ function atributos(){
    +1 de Perícia e +1 de Concepção por nível acima do 1°. Atributo e
    Perícia estavam travados no valor do Nível 1 — uma ficha de Nível 5
    mostrava "34 pontos" como se fosse recém-criada. */
-const attrTotal = () => R.pontosDeAtributo(ficha.nivel);
+const tier = () => R.tierDe(ficha);
+/* Depois de trancender, o Teto Humano cai: vale o teto do Tier 0. */
+const tierDoTeto = () => ficha.trancendeu ? 0 : tier();
+const tetoDe = id => R.tetoAtributo(ficha.vezesEstourado, tierDoTeto(), ficha.nivel, id);
+const attrTotal = () => R.pontosDeAtributo(ficha.nivel, tier()) + ((ficha.trancendeu&&ficha.trancendeu.pontos)||0);
 const attrGasto = () => R.somaAtributos(ficha.atributosBase);
 const attrSobra = () => attrTotal() - attrGasto();
 function bonusOrigemTotal(){
@@ -45,10 +49,10 @@ function bonusOrigemTotal(){
 function bonusOrigemFalta(){
   return bonusOrigemTotal() - Object.values(ficha.escolhaOrigem).reduce((s,v)=>s+v,0);
 }
-const perTotal  = () => R.pontosDePericia(ficha.nivel, classe()?classe().pontosPericia:0);
+const perTotal  = () => R.pontosDePericia(ficha.nivel, classe()?classe().pontosPericia:0, classe()?(classe().periciaExtraPorNivel||0):0);
 const perGasto  = () => Object.values(ficha.pericias).reduce((s,v)=>s+(+v||0),0);
 const perSobra  = () => perTotal()-perGasto();
-const conTotal  = () => R.pontosDeConcepcao(ficha.nivel); /* 26.2: Lastro desativado */
+const conTotal  = () => R.pontosDeConcepcao(ficha.nivel); /* 26.3: o Lastro dá Fôlego, não Ponto */
 function conGasto(){
   let g=0;
   for(const ap of ficha.aplicacoes){
@@ -72,9 +76,8 @@ function problemas(){
   const p=[];
   const sA=attrSobra();
   if(sA<0) p.push({etapa:1, txt:`Você passou ${-sA} ponto(s) de atributo.`});
-  const teto=R.tetoAtributo(ficha.vezesEstourado);
-  const alto=R.ATRIBUTOS.find(a=>ficha.atributosBase[a.id]>teto);
-  if(alto) p.push({etapa:1, txt:`${alto.nome} passou do teto de ${teto}.`});
+  const alto=R.ATRIBUTOS.find(a=>ficha.atributosBase[a.id]>tetoDe(a.id));
+  if(alto) p.push({etapa:1, txt:`${R.nomeDoAtributo(alto.id,tier())} passou do teto de ${tetoDe(alto.id)}${tierDoTeto()?" (Teto Humano)":""}.`});
   if(ficha.origemId && bonusOrigemFalta()<0)
     p.push({etapa:2, txt:`Você colocou ${-bonusOrigemFalta()} ponto(s) a mais do que a Origem dá.`});
   if(perSobra()<0)
@@ -83,7 +86,10 @@ function problemas(){
   const acima=Object.entries(ficha.pericias).find(([,v])=>v>tG);
   if(acima){ const pe=R.PERICIAS.find(x=>x.id===acima[0]);
     p.push({etapa:4, txt:`${pe?pe.nome:acima[0]} está em ${acima[1]}, acima do máximo do Nível ${ficha.nivel} (${tG}).`}); }
-  const cl=classe(); if(cl&&cl.removida) p.push({etapa:3, txt:`${cl.nome}: escolha Bastião, Ressonante ou Canalizador.`});
+  const cl=classe(); if(cl&&cl.removida) p.push({etapa:3, txt:`${cl.nome}: escolha outra Classe.`});
+  if(cl&&cl.soTierBaixo&&!tier()) p.push({etapa:0, txt:"A Classe Comum só existe no Tier 1 ou 2. Troque o Tier ou a Classe."});
+  if(ficha.lastros.length>R.maxLastros(ficha.nivel))
+    p.push({etapa:6, txt:`São no máximo ${R.maxLastros(ficha.nivel)} Lastros no Nível ${ficha.nivel}.`});
   if(conSobra()<0)
     p.push({etapa:5, txt:`Você passou ${-conSobra()} Ponto(s) de Concepção.`});
   const a=atributos();
@@ -108,6 +114,17 @@ const NOMES = ["Identidade","Atributos","Origem","Classe","Perícias","Poder","T
 /* etapa 4 (Perícias) sobrando ponto é só recado; estouro vem de problemas() */
 const SO_RECADO = new Set([4]);
 
+/* ── Tier e trancender ──
+   Tier 0: Comum não aparece. Tier 1 e 2: só Bastião e Comum. No Tier 1, Ressonante e Ritualista
+   aparecem pra quem é Comum (é o botão de trancender) ou pra quem já trancendeu. */
+const trancende = c => tier()===1 && ficha.classeId==="comum" && (c.id==="ressonante"||c.id==="ritualista");
+function classeAparece(c){
+  if(c.id===ficha.classeId) return true;
+  if(!tier()) return !c.soTierBaixo;
+  if(c.id==="bastiao"||c.id==="comum") return true;
+  return tier()===1 && (trancende(c) || !!ficha.trancendeu);
+}
+
 /* ── telas ── */
 const T = {
 0(){ return `<section class="cartao">
@@ -123,12 +140,22 @@ const T = {
   </div>
   <label class="campo" style="margin-top:13px"><span>Em uma linha, quem ele é</span>
     <input id="f-desc" type="text" value="${esc(ficha.descricao)}" placeholder="Mecânica que começou a ouvir o metal responder" autocomplete="off"></label>
+</section>
+<section class="cartao">
+  <h2>Tier da mesa <small>quem escolhe é o Mestre</small></h2>
+  <p class="explica">Quanto poder existe nessa campanha. Nos Tiers 1 e 2 são <b>${R.PONTOS_ATRIBUTO_TIER_BAIXO} pontos</b> de atributo, com o <b>Teto Humano</b> (8 na criação),
+    e aparece a Classe <b>Comum</b>.</p>
+  <div class="escolhas">${R.TIERS.map(x=>`
+    <div class="op" role="radio" aria-checked="${tier()===x.id}" data-aberta="${tier()===x.id?1:0}">
+      <button class="cab" type="button" data-abrir><span class="seta">▸</span><span class="t"><b>${esc(x.nome)}</b><i>${esc(x.resumo)}</i></span></button>
+      <div class="miolo"><button class="bt ${tier()===x.id?"feito":""}" type="button" data-tier="${x.id}">${tier()===x.id?"Escolhido":"Escolher"}</button></div>
+    </div>`).join("")}</div>
 </section>`; },
 
-1(){ const teto=R.tetoAtributo(ficha.vezesEstourado), fin=atributos();
+1(){ const teto=tetoDe("FOR"), fin=atributos();
   return `<section class="cartao">
   <h2>Os ${attrTotal()} pontos</h2>
-  <p class="explica">Mínimo ${R.ATRIBUTO_MIN}, teto ${teto}. São ${R.PONTOS_ATRIBUTO_CRIACAO} no Nível 1 e <b>+2 por Nível</b> depois disso —
+  <p class="explica">Mínimo ${R.ATRIBUTO_MIN}, teto ${teto}${tierDoTeto()===1?" (Carga: 2)":""}${tierDoTeto()?" — é o Teto Humano do Tier "+tier():""}. São ${tier()?R.PONTOS_ATRIBUTO_TIER_BAIXO:R.PONTOS_ATRIBUTO_CRIACAO} no Nível 1 e <b>+2 por Nível</b> depois disso —
     no Nível ${ficha.nivel} dá ${attrTotal()}. Bônus de Origem e Classe entram <b>por cima</b> destes pontos
     e aparecem na pílula escura; é o próprio livro que manda distribuir os pontos primeiro
     e só depois aplicar os bônus, pra você não gastar comprando o que ia ganhar de graça.</p>
@@ -136,11 +163,11 @@ const T = {
   <div class="grade-attr">${R.ATRIBUTOS.map(a=>{
     const base=ficha.atributosBase[a.id], extra=(fin[a.id]||0)-base;
     return `<div class="bloco-attr" style="--cor:${a.cor}">
-      ${ico(ICONE[a.id])}<div class="v">${base}</div><span class="k">${a.nome}</span>
+      ${ico(ICONE[a.id])}<div class="v">${base}</div><span class="k">${R.nomeDoAtributo(a.id,tier())}</span>
       ${extra?`<span class="mais">${extra>0?"+":""}${extra} → ${fin[a.id]}</span>`:""}
       <div class="pm">
         <button type="button" data-attr="${a.id}" data-d="-1" ${base<=R.ATRIBUTO_MIN?"disabled":""} aria-label="Menos ${a.nome}">−</button>
-        <button type="button" data-attr="${a.id}" data-d="1" ${(base>=teto||attrSobra()<=0)?"disabled":""} aria-label="Mais ${a.nome}">+</button>
+        <button type="button" data-attr="${a.id}" data-d="1" ${(base>=tetoDe(a.id)||attrSobra()<=0)?"disabled":""} aria-label="Mais ${a.nome}">+</button>
       </div></div>`;}).join("")}</div>
 </section>`; },
 
@@ -161,15 +188,16 @@ const T = {
 
 3(){ return `<section class="cartao">
   <h2>O que ele faz numa cena de ação</h2>
-  <p class="explica">Classe não depende de Origem nem de Trilha.</p>
-  <div class="escolhas">${R.CLASSES.filter(c=>!c.removida||c.id===ficha.classeId).map((c,i)=>`
+  <p class="explica">Classe não depende de Origem nem de Trilha.${tier()?` No Tier ${tier()} o Mestre fechou o poder: é <b>Bastião ou Comum</b>. Um Comum pode <b>trancender</b> pra Ressonante ou Ritualista quando a história deixar.`:""}</p>
+  ${ficha.trancendeu?`<p class="dizer">Trancendeu de Comum no Nível ${ficha.trancendeu.nivel}${ficha.trancendeu.pontos?` — ganhou <b>${ficha.trancendeu.pontos}</b> ponto(s) de atributo pelas perícias a mais`:""}.</p>`:""}
+  <div class="escolhas">${R.CLASSES.filter(c=>(!c.removida||c.id===ficha.classeId)&&classeAparece(c)).map((c,i)=>`
     <div class="op" role="radio" aria-checked="${ficha.classeId===c.id}" data-aberta="${ficha.classeId===c.id||(!ficha.classeId&&i===0)?1:0}">
       <button class="cab" type="button" data-abrir><span class="seta">▸</span><span class="t"><b>${esc(c.nome)}</b><i>${esc(c.pergunta)}</i></span></button>
       <div class="miolo"><dl><dt>Foco</dt><dd>${esc(c.foco)}</dd>
         <dt>Bônus inicial</dt><dd>${esc(c.bonus)}</dd>
-        <dt>Pontos de Perícia</dt><dd>${c.pontosPericia}</dd>
+        <dt>Pontos de Perícia</dt><dd>${c.pontosPericia}${c.periciaExtraPorNivel?` (+${c.periciaExtraPorNivel} extra por nível)`:""}</dd>
         <dt>Nível 1</dt><dd>${esc(c.nivel1)}</dd><dt>Nível 5</dt><dd>${esc(c.nivel5)}</dd></dl>
-        <button class="bt ${ficha.classeId===c.id?"feito":""}" type="button" data-classe="${c.id}">${ficha.classeId===c.id?"Escolhida":"Escolher"}</button>
+        <button class="bt ${ficha.classeId===c.id?"feito":""}" type="button" data-classe="${c.id}">${ficha.classeId===c.id?"Escolhida":trancende(c)?"Trancender":"Escolher"}</button>
       </div></div>`).join("")}</div>
 </section>`; },
 
@@ -189,7 +217,7 @@ const T = {
 
 5(){ const e=ficha.eco||(ficha.eco={nome:"",tipo:"",descricao:""});
   return `<section class="cartao">
-  <h2>O Eco</h2><p class="explica">Na 26.2 não tem lista de Aplicações: o poder é livre. Você descreve o que ele faz,
+  <h2>O Eco</h2>${classe()&&classe().semEco?`<p class="dizer">${esc(classe().nome)} não tem Eco. Use o Conceito pra dizer o que ele sabe fazer (ritual, ofício, jeito de lutar) e deixe o resto em branco.</p>`:""}<p class="explica">Não tem lista de Aplicações: o poder é livre. Você descreve o que ele faz,
     e o Mestre escolhe a conta da tabela de Poderes (ataca, reforça, transforma, protege, prende, cura, percebe).</p>
   <label class="campo"><span>Conceito, em uma linha</span>
     <input id="f-conceito" type="text" value="${esc(ficha.conceito)}" placeholder="Ferrugem — tudo que ele toca envelhece" autocomplete="off"></label>
@@ -218,9 +246,21 @@ const T = {
       </div></div>`;}).join("")}</div>
 </section>
 <section class="cartao">
-  <h2>Lastro <small>desativado na 26.2</small></h2>
-  <p class="explica">O Lastro vai passar por um rework. Por enquanto ele <b>não dá ponto nenhum</b>.
-    ${ficha.lastro.length?`Esta ficha tinha: ${esc(ficha.lastro.map(id=>(R.LASTRO.find(x=>x.id===id)||{nome:id}).nome).join(" · "))}.`:""}</p>
+  <h2>Lastro <small>até ${R.maxLastros(ficha.nivel)} no Nível ${ficha.nivel} · Fôlego ${ficha.folego}/${R.FOLEGO_MAX}</small></h2>
+  <p class="explica">Uma desvantagem de verdade que você escolhe ter. Não dá ponto: <b>toda vez que ela atrapalha numa cena, você ganha 1 Fôlego</b>
+    (guarda até 3). Fôlego compra +3 numa rolagem, tira 1 de Fadiga, devolve 2 de Carga, ou — gastando os 3 — te deixa de pé com 1 de Vida.
+    Vale se for <b>específico</b>, <b>presente</b> e <b>inescapável</b>.</p>
+  ${ficha.lastros.map((l,i)=>`<div class="linha-campos" style="margin-top:10px">
+    <label class="campo"><span>Família</span><select data-lastro-fam="${i}">${R.FAMILIAS_LASTRO.map(f=>`<option value="${f.id}" ${l.familia===f.id?"selected":""}>${esc(f.nome)}</option>`).join("")}</select></label>
+    <label class="campo" style="flex:3"><span>A desvantagem, por extenso</span><input type="text" data-lastro-txt="${i}" value="${esc(l.texto||"")}" placeholder="${esc((R.FAMILIAS_LASTRO.find(f=>f.id===l.familia)||R.FAMILIAS_LASTRO[0]).ex.split(" · ")[0])}" autocomplete="off"></label>
+    <button class="bt" type="button" data-lastro-del="${i}" aria-label="Tirar este Lastro" style="align-self:end">Tirar</button></div>`).join("")}
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+    <button class="bt" type="button" data-lastro-add ${ficha.lastros.length>=R.maxLastros(ficha.nivel)?"disabled":""}>+ Lastro</button>
+    <span class="explica" style="margin:0">Fôlego agora:</span>
+    <button class="pip" type="button" data-folego="-1" ${ficha.folego<=0?"disabled":""} aria-label="Menos Fôlego">−</button><b>${ficha.folego}</b>
+    <button class="pip" type="button" data-folego="1" ${ficha.folego>=R.FOLEGO_MAX?"disabled":""} aria-label="Mais Fôlego">+</button>
+  </div>
+  <p class="explica" style="margin-top:10px">Famílias: ${R.FAMILIAS_LASTRO.map(f=>`<b>${esc(f.nome)}</b> (${esc(f.ex)})`).join(" · ")}. Eco, Rito e Metal só pra quem tem Eco, faz ritual ou tem implante.</p>
 </section>`; },
 
 7(){ const a=atributos(), c=classe(), o=origem(), t=trilha();
@@ -236,7 +276,8 @@ const T = {
       ${li("Limite por Ação",R.limitePorAcao(a))}${li("Estouro máximo","+"+R.estouroMaximo(a))}
       ${li("Desvio","1d20 + "+R.desvio(a))}${li("Ataque","FOR "+a.FOR+" / DES "+a.DES)}
       ${li("Iniciativa",R.iniciativa(a))}${li("Peso Máximo",R.pesoMaximo(a))}</ul></div>
-    <div class="caixa"><h4>Quem é</h4><ul>${li("Classe",c?c.nome:"—")}${li("Origem",o?o.nome:"—")}${li("Trilha",t?t.nome:"—")}${li("Rank",R.rankDeTrilhaPorNivel(ficha.nivel))}</ul></div>
+    <div class="caixa"><h4>Quem é</h4><ul>${li("Classe",c?c.nome:"—")}${li("Origem",o?o.nome:"—")}${li("Trilha",t?t.nome:"—")}${li("Rank",R.rankDeTrilhaPorNivel(ficha.nivel))}${li("Tier",tier())}${li("Fôlego",ficha.folego+"/"+R.FOLEGO_MAX)}</ul></div>
+    ${ficha.lastros.length?`<div class="caixa"><h4>Lastros</h4><ul>${ficha.lastros.map(l=>li((R.FAMILIAS_LASTRO.find(f=>f.id===l.familia)||{nome:l.familia}).nome,l.texto||"—")).join("")}</ul></div>`:""}
     <div class="caixa"><h4>Perícias treinadas</h4>${tre.length?`<ul>${tre.map(([id,g])=>{
       const p=R.PERICIAS.find(x=>x.id===id); if(!p) return ""; return li(p.nome,`${g} · +${R.bonusDePericia(a,p,g)}`);}).join("")}</ul>`:`<p class="nada">Nenhuma.</p>`}</div>
     <div class="caixa" style="grid-column:1/-1"><h4>Eco — ${esc((ficha.eco&&ficha.eco.nome)||ficha.conceito)||"sem nome"}${ficha.eco&&ficha.eco.tipo?` <small>(${esc(ficha.eco.tipo)})</small>`:""}</h4>
@@ -408,7 +449,7 @@ document.addEventListener("click", ev=>{
   if((el=q("[data-ir]"))){ etapa=+el.dataset.ir; return pintar(); }
   if((el=q("[data-abrir]"))){ const c=el.closest(".op"); c.dataset.aberta = c.dataset.aberta==="1"?"0":"1"; return; }
   if((el=q("[data-attr]"))){
-    const k=el.dataset.attr, d=+el.dataset.d, teto=R.tetoAtributo(ficha.vezesEstourado), n=ficha.atributosBase[k]+d;
+    const k=el.dataset.attr, d=+el.dataset.d, teto=tetoDe(k), n=ficha.atributosBase[k]+d;
     if(n<R.ATRIBUTO_MIN||n>teto) return; if(d>0&&attrSobra()<=0) return;
     ficha.atributosBase[k]=n; return mexeu(); }
   if((el=q("[data-origem]"))){ ficha.origemId=el.dataset.origem; ficha.escolhaOrigem={}; return mexeu(); }
@@ -416,7 +457,19 @@ document.addEventListener("click", ev=>{
     const k=el.dataset.bonus, d=+el.dataset.d, at=ficha.escolhaOrigem[k]||0;
     if(d>0&&bonusOrigemFalta()<=0) return; if(at+d<0) return;
     ficha.escolhaOrigem[k]=at+d; if(!ficha.escolhaOrigem[k]) delete ficha.escolhaOrigem[k]; return mexeu(); }
-  if((el=q("[data-classe]"))){ ficha.classeId=el.dataset.classe; return mexeu(); }
+  if((el=q("[data-classe]"))){
+    const nova=R.CLASSES.find(c=>c.id===el.dataset.classe);
+    if(nova&&trancende(nova)){
+      if(!confirm(`Trancender pra ${nova.nome}? O Comum deixa de existir nesta ficha: Invisível pro Outro Lado e Nervo de Gente saem, e entra o que a Classe nova dá. Só com o aval do Mestre.`)) return;
+      const n=ficha.nivel, diff=R.pontosDePericia(n,4,1)-R.pontosDePericia(n,nova.pontosPericia,nova.periciaExtraPorNivel||0);
+      ficha.trancendeu={de:"comum", para:nova.id, nivel:n, pontos:Math.floor(Math.max(0,diff)/2)};
+      ficha.anotacoes=((ficha.anotacoes||"")+`\n[Trancendeu] De Comum pra ${nova.nome} no Nível ${n}.`).trim();
+    }
+    ficha.classeId=el.dataset.classe; return mexeu(); }
+  if((el=q("[data-tier]"))){ ficha.tier=+el.dataset.tier; return mexeu(); }
+  if((el=q("[data-lastro-add]"))){ if(ficha.lastros.length<R.maxLastros(ficha.nivel)) ficha.lastros.push({familia:"corpo",texto:""}); return mexeu(); }
+  if((el=q("[data-lastro-del]"))){ ficha.lastros.splice(+el.dataset.lastroDel,1); return mexeu(); }
+  if((el=q("[data-folego]"))){ ficha.folego=Math.max(0,Math.min(R.FOLEGO_MAX,(ficha.folego||0)+(+el.dataset.folego))); return mexeu(); }
   if((el=q("[data-per]"))){
     const id=el.dataset.per, d=+el.dataset.d, at=+(ficha.pericias[id]||0), novo=at+d;
     if(d>0&&(perSobra()<=0||novo>R.periciaMaxima(ficha.nivel))) return; if(novo<0) return;
@@ -460,6 +513,7 @@ document.addEventListener("input", ev=>{
   if(id==="f-idade"){ ficha.idade=t.value; return void Arm.salvar(ficha); }
   if(id==="f-nac"){ ficha.nacionalidade=t.value; return void Arm.salvar(ficha); }
   if(id==="f-anot"){ ficha.anotacoes=t.value; return void Arm.salvar(ficha); }
+  if(t.dataset.lastroTxt!==undefined){ const l=ficha.lastros[+t.dataset.lastroTxt]; if(l){ l.texto=t.value; Arm.salvar(ficha); } return; }
   if(id==="f-nivel"){ ficha.nivel=Math.min(20,Math.max(1,parseInt(t.value)||1)); Arm.salvar(ficha); return leve(); }
   if(t.dataset.nomeap!==undefined){ const ap=ficha.aplicacoes.find(x=>x.id===t.dataset.nomeap);
     if(ap){ ap.nome=t.value; Arm.salvar(ficha); } return; }
@@ -482,9 +536,10 @@ document.addEventListener("change", async ev=>{
     }catch(e){ alert("Não deu pra usar essa imagem: "+e.message); }
     return pintar();
   }
+  if(ev.target.dataset.lastroFam!==undefined){ const l=ficha.lastros[+ev.target.dataset.lastroFam]; if(l){ l.familia=ev.target.value; mexeu(); } return; }
   if(ev.target.id!=="f-importar") return;
   const arq=ev.target.files&&ev.target.files[0]; if(!arq) return;
-  try{ ficha=await Arm.importar(arq); if(R.precisaMigrar(ficha)) ficha=R.migrar262(ficha); etapa=NOMES.length-1; mexeu(); }
+  try{ ficha=await Arm.importar(arq); if(R.precisaMigrar(ficha)) ficha=R.migrar(ficha); etapa=NOMES.length-1; mexeu(); }
   catch(e){ alert("Não deu pra importar: "+e.message); }
   ev.target.value="";
 });
@@ -505,8 +560,10 @@ $("#b-seguir").addEventListener("click",()=>{
   try{ const p=localStorage.getItem("ressonancia:pele");
     if(p){ document.documentElement.dataset.pele=p;
       document.querySelectorAll(".ctrl button[data-pele]").forEach(b=>b.setAttribute("aria-pressed", b.dataset.pele===p)); } }catch{}
-  ficha = Arm.carregar(Arm.idAtual()) || fichaNova();
-  if(R.precisaMigrar(ficha)){ ficha=R.migrar262(ficha); Arm.salvar(ficha); }
+  { const f0 = Arm.carregar(Arm.idAtual());
+    /* só abre ficha do Ressonância; rascunho do Saa ou de F&M vira ficha nova */
+    ficha = (f0 && (!f0.sistema || f0.sistema === "ressonancia")) ? f0 : fichaNova(); }
+  if(R.precisaMigrar(ficha)){ ficha=R.migrar(ficha); Arm.salvar(ficha); }
   if(!ficha.eco) ficha.eco={nome:"",tipo:"",descricao:""};
   const base = fichaNova();
   for(const k of Object.keys(base)) if(ficha[k]===undefined) ficha[k]=base[k];

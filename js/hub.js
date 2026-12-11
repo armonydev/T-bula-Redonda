@@ -24,7 +24,7 @@ function faltaNa(f){
   const q=[];
   if(!f.nome || !f.nome.trim()) q.push("nome");
   /* o orçamento de atributo depende do Nível: 34 no 1°, +2 por nível */
-  if(R.somaAtributos(f.atributosBase||{}) !== R.pontosDeAtributo(f.nivel||1)) q.push("atributos");
+  if(R.somaAtributos(f.atributosBase||{}) !== R.pontosDeAtributo(f.nivel||1, R.tierDe(f)) + ((f.trancendeu&&f.trancendeu.pontos)||0)) q.push("atributos");
   if(!f.origemId) q.push("Origem");
   if(!f.classeId) q.push("Classe");
   if(!f.conceito || !f.conceito.trim()) q.push("Conceito");
@@ -91,7 +91,7 @@ function card(f){
   return `<article class="card-f ${falta.length?"incompleta":""}" data-id="${esc(f.id)}">
     ${velha?`<div class="old-26" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
       <span style="background:var(--vida,#ff5a7a);color:#111;font-weight:800;padding:2px 8px;border-radius:6px;font-size:.8em">OLD · ${esc(f.edicao||"26.1")}</span>
-      <button class="bt" type="button" data-migrar="${esc(f.id)}">Atualizar pra 26.2</button></div>`:""}
+      <button class="bt" type="button" data-migrar="${esc(f.id)}">Atualizar pra ${esc(R.EDICAO)}</button></div>`:""}
     <div class="cabeca-f">
       <div class="retrato-mini">${retrato}<span class="nv">${f.nivel||1}</span></div>
       <div class="quem"><b>${esc(f.nome)||"Sem nome"}</b>
@@ -262,7 +262,7 @@ document.addEventListener("click", ev=>{
     return; }
   if((el=q("[data-migrar]"))){
     const f = Arm.carregar(el.dataset.migrar); if(!f) return;
-    Arm.salvar(R.migrar262(f)); pintar(); return; }
+    Arm.salvar(R.migrar(f)); pintar(); return; }
   if((el=q("[data-exportar]"))){ const f=Arm.carregar(el.dataset.exportar); if(f) Arm.exportar(f); return; }
   if((el=q("[data-apagar]"))){
     const f = Arm.carregar(el.dataset.apagar); if(!f) return;

@@ -29,7 +29,7 @@ window.RSS = window.RSS || {};
    salva. Pra renomear qualquer coisa, muda só o `nome` — nunca o `id`.
    É por isso que a classe Perito ainda tem id "andarilho".
    ═══════════════════════════════════════════════════════════════════════ */
-const EDICAO = "26.2";
+const EDICAO = "26.3";
 
 /* ───────────────────────── atributos e derivados ───────────────────── */
 const ATRIBUTOS = [
@@ -45,9 +45,26 @@ const PONTOS_ATRIBUTO_CRIACAO = 34;
 const ATRIBUTO_MIN = 1;
 const ATRIBUTO_TETO_BASE = 20;
 
-/** Teto de atributo: 20 na criação, +3 a cada 3 Níveis, num atributo só. */
-const tetoAtributo = (vezesEstourado = 0) =>
-  ATRIBUTO_TETO_BASE + vezesEstourado * 3;
+/* 26.3 — Tier de Mesa. 0: poder forte · 1: raro e fraco · 2: não existe.
+   Nos Tiers 1 e 2: 24 pontos e o Teto Humano (8 na criação, 9 no Nível 5, 10 no 10).
+   No Tier 1 a Carga tem teto 2. No Tier 2 a Carga se chama Vontade. */
+const TIERS = [
+  { id:0, nome:"Tier 0", resumo:"O sobrenatural existe e é forte. A campanha padrão." },
+  { id:1, nome:"Tier 1", resumo:"O sobrenatural existe, raro e fraco. Lobisomem no vilarejo, baralho amaldiçoado." },
+  { id:2, nome:"Tier 2", resumo:"O sobrenatural não existe, ou é farsa. Zumbi, roubo, crime, pós-apocalipse." },
+];
+const PONTOS_ATRIBUTO_TIER_BAIXO = 24;
+const tierDe = f => Math.max(0, Math.min(2, +((f && f.tier) || 0)));
+const tetoHumano = (nivel = 1) => Math.min(10, 8 + (nivel >= 5 ? 1 : 0) + (nivel >= 10 ? 1 : 0));
+
+/** Teto de atributo: 20 na criação, +3 a cada 3 Níveis, num atributo só.
+    Nos Tiers 1 e 2 é o Teto Humano (e a Carga, no Tier 1, fica em 2). */
+const tetoAtributo = (vezesEstourado = 0, tier = 0, nivel = 1, attrId = null) => {
+  if (tier >= 1) return (tier === 1 && attrId === "CARGA") ? 2 : tetoHumano(nivel);
+  return ATRIBUTO_TETO_BASE + vezesEstourado * 3;
+};
+const nomeDoAtributo = (id, tier = 0) =>
+  (tier === 2 && id === "CARGA") ? "Vontade" : (ATRIBUTOS.find(x => x.id === id) || {}).nome;
 
 const somaAtributos = a =>
   ATRIBUTOS.reduce((s, { id }) => s + (a[id] || 0), 0);
@@ -78,9 +95,10 @@ const ARMAS = [
   { id:"espada",    nome:"Espada ou pistola",    bonus:3 },
   { id:"pesada",    nome:"Arma pesada ou rifle", bonus:5 },
 ];
-/* Canalizador: cada 1 de Carga vale +2 no FÍSICO (ataque, desvio, aguentar). Nunca no Eco. */
-const valorDaCarga = (carga, classeId, fisico) =>
-  carga * (fisico && classeId === "canalizador" ? 2 : 1);
+/* 26.3: quem tem a Trilha Canalização: cada 1 de Carga vale +2 no FÍSICO. Nunca no Eco.
+   (o 2º argumento ainda aceita a classe antiga "canalizador", pra ficha não migrada) */
+const valorDaCarga = (carga, classeOuTrilha, fisico, trilhaId = null) =>
+  carga * (fisico && (trilhaId === "canalizacao" || classeOuTrilha === "canalizador") ? 2 : 1);
 
 /** Fadiga igual ao atributo Carga = Debilitado na hora, sem teste. */
 const fadigaParaDebilitar = a => a.CARGA;
@@ -97,16 +115,21 @@ const pontosDeConcepcao = nivel => 2 + nivel;
    Os três orçamentos sobem com o Nível. A Concepção já subia (2 + nível);
    atributo e perícia estavam travados no valor do Nível 1 — uma ficha de
    Nível 5 mostrava 34 pontos como se fosse de Nível 1. */
-const pontosDeAtributo = (nivel = 1) =>
-  PONTOS_ATRIBUTO_CRIACAO + 2 * (Math.max(1, nivel) - 1);
+const pontosDeAtributo = (nivel = 1, tier = 0) =>
+  (tier >= 1 ? PONTOS_ATRIBUTO_TIER_BAIXO : PONTOS_ATRIBUTO_CRIACAO) + 2 * (Math.max(1, nivel) - 1);
 
 /* 26.2: 2 da Origem + 2 da Classe no Nível 1, e +2 por nível depois. */
-const pontosDePericia = (nivel = 1, pontosDaClasse = 2) =>
-  PONTOS_PERICIA_DA_ORIGEM + pontosDaClasse + 2 * (Math.max(1, nivel) - 1);
+/* 26.3: Ritualista e Comum começam com 4 da Classe e ganham +1 extra por nível. */
+const pontosDePericia = (nivel = 1, pontosDaClasse = 2, extraPorNivel = 0) =>
+  PONTOS_PERICIA_DA_ORIGEM + pontosDaClasse + (2 + extraPorNivel) * (Math.max(1, nivel) - 1);
 /* 26.2: perícia é um número de 0 a 10; o máximo é Nível + 2. */
 const periciaMaxima = nivel => Math.min(10, Math.max(1, nivel) + 2);
+/* 26.3: o Ponto de Trilha saiu. O Rank 3+ custa o Limite de Carga. Fica só pra ficha antiga. */
 const pontosDeTrilha    = nivel => 1 + Math.floor(nivel / 4);
 const tetoDeLastro      = rankDeTrilha => 2 + Math.max(0, rankDeTrilha - 1);
+/* 26.3: Lastros = 2 no Nível 1, +1 a cada 5 níveis. Fôlego guarda até 3. */
+const maxLastros = (nivel = 1) => 2 + Math.floor(Math.max(1, nivel) / 5);
+const FOLEGO_MAX = 3;
 
 /** Carga para repartir entre Acerto e Dano — o Custo Base sai de DENTRO. */
 const cargaParaRepartir = (a, custoBase) => limitePorAcao(a) - custoBase;
@@ -188,12 +211,31 @@ const CLASSES = [
     nivel1:"Leitura de Cena — 1×/cena, pede ao Mestre uma pista extra sobre o ambiente ou um NPC.",
     nivel5:"Contato — possui um NPC recorrente acionável por cena.",
   },  {
-    id:"canalizador", nome:"Canalizador",
+    // ⚠ id "canalizador" fica pra ficha antiga. Na 26.3 virou a Trilha Canalização.
+    id:"canalizador", nome:"Canalizador (saiu na 26.3)", removida:true,
     pergunta:"Usa a Carga pura, no corpo, sem precisar de Eco.",
     foco:"Carga, Força, Destreza",
     pontosPericia:2,
-    bonus:"Cada 1 de Carga gasta vale +2 no físico (ataque, desvio, aguentar golpe). No Eco, a Carga vale normal.",
-    nivel1:"Gasta Carga no corpo mesmo sem Eco.", nivel5:"—",
+    bonus:"Virou a Trilha Canalização. Ficha antiga: Bastião + Canalização.",
+    nivel1:"—", nivel5:"—",
+  },
+  {
+    id:"ritualista", nome:"Ritualista",
+    pergunta:"Sabe, junta, acredita, e faz ritual. Não usa Eco.",
+    foco:"Inteligência, Carga, Carisma",
+    pontosPericia:4, periciaExtraPorNivel:1, semEco:true,
+    bonus:"4 Pontos de Perícia no Nível 1 e +1 extra a cada nível. +2 em toda rolagem de ritual. Única Classe que faz ritual enorme e impossível. 1 ritual a mais a cada nível ímpar.",
+    nivel1:"Leitura de Rito — olhando um ritual, feito ou desenhado, sabe o peso dele e pra que serve.",
+    nivel5:"Sacrifício Mínimo — 1×/sessão, um sacrifício conta como o degrau de cima.",
+  },
+  {
+    id:"comum", nome:"Comum", soTierBaixo:true,
+    pergunta:"Gente sem poder nenhum. Só existe quando o Mestre fecha o poder (Tier 1 e 2).",
+    foco:"qualquer um",
+    pontosPericia:4, periciaExtraPorNivel:1, semEco:true,
+    bonus:"4 Pontos de Perícia no Nível 1 e +1 extra a cada nível. Pode trancender pra Ressonante ou Ritualista, com o aval do Mestre.",
+    nivel1:"Invisível pro Outro Lado — rastreio por Eco ou ritual contra você tem Desvantagem; o que caça pela alma passa reto na primeira vez.",
+    nivel5:"Nervo de Gente — 1×/sessão, rola de novo um teste de medo ou de Salvaguarda e fica com o melhor.",
   },
 
 ];
@@ -242,8 +284,10 @@ const TRILHAS = [
     conceito:"Combate corpo a corpo canalizado por Inteligência através de um objeto — a arma carrega o poder, não a pessoa." },
   { id:"metamorfose", nome:"Metamorfose", classe:["bastiao","ressonante"], cargaMin:6,
     conceito:"Transformação corporal ativa por Carga; a Carga vira atributo físico temporário." },
-  { id:"canalizacao", nome:"Canalização", classe:["ressonante"], cargaMin:3,
-    conceito:"Efeito pontual investido numa única rolagem, sem manter uma manifestação ativa." },
+  { id:"canalizacao", nome:"Canalização", classe:["bastiao","ressonante","ritualista"], cargaMin:3,
+    conceito:"Carga direto no corpo, sem Eco: cada ponto vale +2 em ataque físico, desvio, CON pra aguentar e perícia física. No Eco, 1 vale 1. Rank 2: Limite +1 no corpo. Rank 3: 1×/cena a Carga do golpe não sai da Reserva." },
+  { id:"implantes", nome:"Implantes", classe:null, cargaMin:0,
+    conceito:"Metal no corpo. O corpo aguenta Peso de Corpo até CON ÷ 2 (+2 no Rank 1). Quem tem Eco sofre Interferência: −2 na Reserva por implante (metade no Rank 2)." },
   { id:"vinculo-com-objeto", nome:"Vínculo com Objeto", classe:null, cargaMin:0,
     conceito:"Um item específico carrega Vínculo Ecoado permanente, crescendo junto com o personagem." },
   { id:"forjador", nome:"Forjador", classe:null, cargaMin:5,
@@ -256,21 +300,22 @@ const TRILHAS = [
     conceito:"Controla múltiplos Fragmentos/reservatórios menores simultaneamente." },
   { id:"mago", nome:"Mago", classe:["ressonante"], cargaMin:7,
     conceito:"Vários Espíritos Menores com contratos leves, em vez de um único Eco pessoal coerente." },
-  { id:"ritualista", nome:"Ritualista", classe:null, cargaMin:4,
-    conceito:"Conduz Rituais: conta como várias Vozes sozinho e enxerga Escala e Peso de um Ritual alheio." },
-  { id:"andarilho-t", nome:"Andarilho", classe:["canalizador","andarilho"], cargaMin:0,
-    conceito:"Trilha do Perito: movimento, rota e o que se atravessa. Não gasta Carga em Rank nenhum." },
-  { id:"investigador", nome:"Investigador", classe:["canalizador","andarilho"], cargaMin:0,
-    conceito:"Trilha do Perito: pista, dedução e o que estava escondido. Não gasta Carga em Rank nenhum." },
-  { id:"artifice", nome:"Artífice", classe:["canalizador","andarilho"], cargaMin:0,
-    conceito:"Trilha do Perito: ferramenta, conserto e improviso material. Não gasta Carga em Rank nenhum." },
+  // ⚠ id "ritualista" da TRILHA fica. Na 26.3 o nome virou Mestre de Cerimônia (a Classe agora é que se chama Ritualista).
+  { id:"ritualista", nome:"Mestre de Cerimônia", classe:null, cargaMin:4,
+    conceito:"Conduz os Rituais grandes: conta como várias Vozes sozinho e enxerga Escala e Peso de um Ritual alheio. Era a Trilha do Ritualista." },
+  { id:"andarilho-t", nome:"Andarilho", classe:null, cargaMin:0,
+    conceito:"Trilha sem Eco: movimento, rota e o que se atravessa. Não gasta Carga em Rank nenhum." },
+  { id:"investigador", nome:"Investigador", classe:null, cargaMin:0,
+    conceito:"Trilha sem Eco: pista, dedução e o que estava escondido. Não gasta Carga em Rank nenhum." },
+  { id:"artifice", nome:"Artífice", classe:null, cargaMin:0,
+    conceito:"Trilha sem Eco: ferramenta, conserto e improviso material. Não gasta Carga em Rank nenhum." },
   { id:"furia", nome:"Fúria", classe:["bastiao"], cargaMin:0,
     conceito:"Trilha de combate: ganha um Escalonamento de graça em cima da Vida perdida." },
   { id:"punho-ressonante", nome:"Punho Ressonante", classe:["bastiao"], cargaMin:0,
     conceito:"Trilha de combate corpo a corpo com Carga investida no próprio corpo." },
-  { id:"golpe-certeiro", nome:"Golpe Certeiro", classe:["bastiao","canalizador","andarilho"], cargaMin:0,
+  { id:"golpe-certeiro", nome:"Golpe Certeiro", classe:["bastiao"], cargaMin:0,
     conceito:"Trilha de precisão: menos golpes, cada um valendo mais." },
-  { id:"inspiracao", nome:"Inspiração", classe:["canalizador","andarilho"], cargaMin:0,
+  { id:"inspiracao", nome:"Inspiração", classe:["bastiao"], cargaMin:0,
     conceito:"Trilha de liderança: o que você dá aos outros vale mais que o que você faz sozinho." },
 ];
 
@@ -370,7 +415,20 @@ const LASTRO = [
   { id:"divida-material", nome:"Uma dívida material que cobra de tempos em tempos", pontos:0.5 },
 ];
 
-/** Meio Lastro sozinho não paga nada: só conta em par. */
+/* 26.3 — o Lastro paga Fôlego quando morde. As famílias: */
+const FAMILIAS_LASTRO = [
+  { id:"corpo", nome:"Corpo", ex:"um sentido reduzido · um membro a menos · uma marca que ninguém deixa de notar · doença crônica" },
+  { id:"mente", nome:"Mente", ex:"medo de altura, de fogo, de sangue · vício · trauma que trava · não consegue mentir" },
+  { id:"laco",  nome:"Laço",  ex:"alguém que depende de você · dívida com gente perigosa · um juramento · procurado pela lei" },
+  { id:"eco",   nome:"Eco",   ex:"só funciona no escuro · faz barulho, luz ou cheiro · obedece outra pessoa também · cada uso cobra Vida", so:"eco" },
+  { id:"rito",  nome:"Rito",  ex:"todo ritual apodrece algo perto · precisa de um componente raro · a voz falha", so:"rito" },
+  { id:"metal", nome:"Metal", ex:"o implante falha onde tem interferência · precisa de manutenção · Rejeição fácil", so:"metal" },
+];
+/* Lastro antigo (26.1) → família nova, na migração. */
+const FAMILIA_DO_LASTRO_ANTIGO = { membro:"corpo", sentido:"corpo", marca:"corpo", medo:"mente", dependencia:"mente",
+  perseguido:"laco", juramento:"laco", "fama-ruim":"laco", "divida-material":"laco" };
+
+/** Meio Lastro sozinho não paga nada: só conta em par. (26.1, só pra ficha antiga) */
 const pontosDeLastro = ids => {
   const itens = ids.map(id => LASTRO.find(l => l.id === id)).filter(Boolean);
   const inteiros = itens.filter(l => l.pontos >= 1).reduce((s, l) => s + l.pontos, 0);
@@ -432,11 +490,46 @@ function migrar262(f0){
   }
   f.lastro = (f.lastro || []).map(l => (l && typeof l === "object") ? l.id : l).filter(Boolean);
   f.edicaoAntiga = f.edicao || "26.1";
-  f.edicao = EDICAO; f.versao = 4; f.sistema = f.sistema || "ressonancia";
+  f.edicao = "26.2"; f.versao = 4; f.sistema = f.sistema || "ressonancia";
   return f;
 }
 
-window.RSS.R = { EDICAO, desvio, ataqueCorpo, ataqueDistancia, ARMAS, valorDaCarga, periciaMaxima, precisaMigrar, migrar262, ATRIBUTOS, PONTOS_ATRIBUTO_CRIACAO, ATRIBUTO_MIN, ATRIBUTO_TETO_BASE, tetoAtributo, somaAtributos, vidaMaxima, reservaMaxima, limitePorAcao, estouroMaximo, defesaPassiva, defesaAtiva, pesoMaximo, reducaoDeDano, iniciativa, fadigaParaDebilitar, pontosDeConcepcao, pontosDeAtributo, pontosDePericia, pontosDeTrilha, tetoDeLastro, cargaParaRepartir, TETO_DANO_BASE_ECO, GRAUS, custoDoGrau, grauMaximoPorNivel, PERICIAS, bonusDePericia, CLASSES, PONTOS_PERICIA_DA_ORIGEM, ORIGENS, rankDeTrilhaPorNivel, TRILHAS, custoDeTrilhaForaDaClasse, checarCargaDeTrilha, CUSTO_CONCEPCAO_APLICACAO, CUSTO_CONCEPCAO_REFORCO, APLICACOES_MIN, APLICACOES_MAX, APLICACOES, aplicacaoPorId, APLICACOES_COM_REPERTORIO, custoDeRepertorio, formasPorPontos, aplicacaoLiga, LASTRO, pontosDeLastro, DC, DC_SALVAGUARDA };
+/* ───────────────────────── migração 26.2 → 26.3 ─────────────────────── */
+const nota = (f, s) => { f.anotacoes = ((f.anotacoes || "") + "\n[26.3] " + s).trim(); };
+function migrar263(f0){
+  const f = JSON.parse(JSON.stringify(f0));
+  if (f.classeId === "canalizador") {
+    f.classeId = "bastiao";
+    const velha = TRILHAS.find(t => t.id === f.trilhaId);
+    if (f.trilhaId && f.trilhaId !== "canalizacao")
+      nota(f, "A Trilha " + (velha ? velha.nome : f.trilhaId) + " foi trocada por Canalização, que guarda o +2 de Carga no corpo. Dá pra voltar no Editar.");
+    f.trilhaId = "canalizacao";
+    nota(f, "O Canalizador saiu: a ficha virou Bastião com a Trilha Canalização.");
+  }
+  /* Lastro antigo (lista de ids) vira Lastro novo (família + texto). */
+  if (!Array.isArray(f.lastros)) {
+    f.lastros = (f.lastro || []).map(l => (l && typeof l === "object") ? l.id : l).filter(Boolean).map(id => {
+      const v = LASTRO.find(x => x.id === id);
+      return { familia: FAMILIA_DO_LASTRO_ANTIGO[id] || "corpo", texto: v ? v.nome : String(id) };
+    });
+    if (f.lastros.length) nota(f, "O Lastro voltou: não dá mais ponto, dá Fôlego quando atrapalha. Os seus foram mantidos.");
+  }
+  f.lastroAntigo = f.lastro || [];
+  f.lastro = [];
+  if (typeof f.folego !== "number") f.folego = 1;
+  if (typeof f.tier !== "number") f.tier = 0;
+  f.edicaoAntiga = f.edicaoAntiga || f0.edicao || "26.2";
+  f.edicao = EDICAO; f.versao = 5; f.sistema = f.sistema || "ressonancia";
+  return f;
+}
+/** Leva qualquer ficha antiga do Ressonância pra edição atual (26.1 → 26.2 → 26.3). */
+function migrar(f0){
+  const ed = (f0 && f0.edicao) || "26.1";
+  const f = (ed === "26.1" || !f0.edicao) ? migrar262(f0) : f0;
+  return migrar263(f);
+}
+
+window.RSS.R = { EDICAO, TIERS, tierDe, tetoHumano, nomeDoAtributo, PONTOS_ATRIBUTO_TIER_BAIXO, maxLastros, FOLEGO_MAX, FAMILIAS_LASTRO, migrar, migrar263, desvio, ataqueCorpo, ataqueDistancia, ARMAS, valorDaCarga, periciaMaxima, precisaMigrar, migrar262, ATRIBUTOS, PONTOS_ATRIBUTO_CRIACAO, ATRIBUTO_MIN, ATRIBUTO_TETO_BASE, tetoAtributo, somaAtributos, vidaMaxima, reservaMaxima, limitePorAcao, estouroMaximo, defesaPassiva, defesaAtiva, pesoMaximo, reducaoDeDano, iniciativa, fadigaParaDebilitar, pontosDeConcepcao, pontosDeAtributo, pontosDePericia, pontosDeTrilha, tetoDeLastro, cargaParaRepartir, TETO_DANO_BASE_ECO, GRAUS, custoDoGrau, grauMaximoPorNivel, PERICIAS, bonusDePericia, CLASSES, PONTOS_PERICIA_DA_ORIGEM, ORIGENS, rankDeTrilhaPorNivel, TRILHAS, custoDeTrilhaForaDaClasse, checarCargaDeTrilha, CUSTO_CONCEPCAO_APLICACAO, CUSTO_CONCEPCAO_REFORCO, APLICACOES_MIN, APLICACOES_MAX, APLICACOES, aplicacaoPorId, APLICACOES_COM_REPERTORIO, custoDeRepertorio, formasPorPontos, aplicacaoLiga, LASTRO, pontosDeLastro, DC, DC_SALVAGUARDA };
 
 /* ponte pro ficha.js da câmara, que já destrutura window.RSS.REGRAS */
 /* Lê a Classe da ficha aberta: sem isso o criador dizia Reserva 38 e a

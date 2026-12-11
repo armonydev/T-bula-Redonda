@@ -63,11 +63,20 @@ function doRessonancia(){
              ["Nível 1", c.nivel1], ["Nível 5", c.nivel5]] });
   });
 
-  R.LASTRO.forEach(l => {
-    E.push({ id:"las-"+l.id, cat:"Lastro", nome:l.nome, resumo:`Vale ${l.pontos} Ponto(s) de Concepção.`,
-      etiquetas:[["Rende", String(l.pontos)]],
-      corpo:[["O que é", "Desvantagem permanente que compra Ponto de Concepção."],
-             ["Rende", `${l.pontos} Ponto(s).` + (l.pontos === 0.5 ? " Meio Lastro só conta EM PAR — um sozinho não paga nada." : "")]] });
+  R.FAMILIAS_LASTRO.forEach(l => {
+    E.push({ id:"las-"+l.id, cat:"Lastro", nome:"Lastro de " + l.nome, resumo:l.ex,
+      etiquetas:[["Rende", "1 Fôlego quando morde"]],
+      corpo:[["O que é", "Desvantagem que você escolhe. Toda vez que ela atrapalha de verdade numa cena, você ganha 1 Fôlego (guarda até 3)."],
+             ["Exemplos", l.ex],
+             ["O Fôlego compra", "+3 numa rolagem · tira 1 de Fadiga · +2 de Carga (ou 5 de Vida) · gastando os 3, fica de pé com 1 de Vida."],
+             ["Quantos", "Até 2 no Nível 1, +1 a cada 5 níveis."]] });
+  });
+  R.TIERS.forEach(x => {
+    E.push({ id:"tier-"+x.id, cat:"Tier de Mesa", nome:x.nome, resumo:x.resumo,
+      etiquetas:[["Atributos", x.id ? R.PONTOS_ATRIBUTO_TIER_BAIXO + " pontos, Teto Humano" : "34 pontos, teto 20"]],
+      corpo:[["O que é", x.resumo],
+             ["Classes", x.id === 0 ? "Bastião, Ressonante, Ritualista." : x.id === 1 ? "Comum e Bastião. Um Comum pode trancender pra Ressonante ou Ritualista." : "Comum e Bastião."],
+             ["Teto Humano", x.id ? "8 na criação, 9 no Nível 5, 10 no Nível 10. Acima de 10 só com poder." : "Não vale."]] });
   });
 
   /* As fórmulas derivadas. Faltavam, e é o que mais se procura no meio da
@@ -75,8 +84,8 @@ function doRessonancia(){
      regras.js aplicadas a uma ficha de exemplo, então nunca divergem. */
   const ex = { FOR:6, DES:7, CON:7, INT:8, CARGA:8, CAR:4 };
   const FORMULAS = [
-    ["Vida Máxima", "10 + (Constituição × 4)", R.vidaMaxima(ex),
-     "O Bastião soma +2 por Nível em cima disso, acumulativo."],
+    ["Vida Máxima", "20 + (Constituição × 3)", R.vidaMaxima(ex),
+     "O Bastião soma +5, uma vez. O Nível não entra."],
     ["Reserva de Carga", "(Inteligência + Carga) × 2", R.reservaMaxima(ex),
      "Quanto você tem no total. O Ressonante soma +2 depois da fórmula."],
     ["Limite por Ação", "o valor do atributo Carga", R.limitePorAcao(ex),
@@ -91,8 +100,8 @@ function doRessonancia(){
     ["Peso Máximo", "(Força × 2) + mochilas", R.pesoMaximo(ex),
      "Passou disso, você fica Sobrecarregado: deslocamento pela metade."],
     ["Pontos de Concepção", "2 + Nível", R.pontosDeConcepcao(5),
-     "O orçamento do Poder. 1 Ponto compra 1 Aplicação ou 1 Reforço. O Lastro rende mais."],
-    ["Pontos de Trilha", "1 + (Nível ÷ 4, para baixo)", R.pontosDeTrilha(5), "Ranks em 1, 6, 11, 16 e 20."],
+     "Na 26.3 só pagam itens (Pontos de Forja e customização). O Lastro não dá mais Ponto."],
+    ["Rank 3+ de Trilha", "paga o Limite de Carga", R.limitePorAcao(ex), "O Ponto de Trilha saiu na 26.3. Ranks em 1, 6, 11, 16 e 20."],
     ["Carga para repartir", "Limite por Ação − Custo Base", R.cargaParaRepartir(ex, 2),
      "O Custo Base sai de DENTRO do Limite. O que resta é o que você divide entre Acerto e Dano, antes de rolar."],
   ];

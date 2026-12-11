@@ -8,7 +8,18 @@ window.RSS = window.RSS || {};
 const CHAVE="ressonancia:fichas", COOKIE="ressonancia_ficha";
 
 const temMemoria = () => { try{ localStorage.setItem("__t","1"); localStorage.removeItem("__t"); return true; }catch{ return false; } };
-const lerTudo  = () => { try{ return JSON.parse(localStorage.getItem(CHAVE)||"{}"); }catch{ return {}; } };
+/* Conserto: ficha do Ressonância que nasceu de um rascunho de outro sistema
+   (o criador abria a última ficha aberta, mesmo sendo do Saa) ficava com
+   sistema "saa" e exportava errado. Se tem Classe e atributos do Ressonância,
+   é Ressonância. */
+const consertar = f => {
+  if (f && f.sistema && f.sistema !== "ressonancia" && f.atributosBase && f.classeId) {
+    f.sistema = "ressonancia";
+    delete f.atributos; delete f.estudos; delete f.tecnicas;
+  }
+  return f;
+};
+const lerTudo  = () => { try{ const t = JSON.parse(localStorage.getItem(CHAVE)||"{}"); Object.values(t).forEach(consertar); return t; }catch{ return {}; } };
 const gravar   = o  => { try{ localStorage.setItem(CHAVE, JSON.stringify(o)); return true; }catch{ return false; } };
 
 const novoId = () => "f"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -51,7 +62,7 @@ function importar(arq){
     fr.onload = () => { try{
       const f = JSON.parse(fr.result);
       if (!f || typeof f!=="object" || !(f.atributosBase || ["ressonancia","saa","fm"].includes(f.sistema))) throw new Error("não parece uma ficha da Tábula");
-      f.id = f.id || novoId(); ok(f);
+      f.id = f.id || novoId(); ok(consertar(f));
     }catch(e){ erro(e); } };
     fr.onerror = () => erro(new Error("não deu pra ler o arquivo"));
     fr.readAsText(arq);

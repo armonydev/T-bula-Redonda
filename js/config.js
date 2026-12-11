@@ -25,6 +25,7 @@ window.RSS.CONFIG = {
      Os nomes do Jujutsu têm espaço, acento e "&" — o site codifica isso
      sozinho na hora de montar o link, então pode deixar como veio. */
   livros: [
+    "livros/ressonancia-26-4.pdf",
     "livros/ressonancia-26-3.pdf",
     "livros/ressonancia-26-1.pdf",
     "livros/saa-26-1.pdf",

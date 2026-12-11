@@ -17,7 +17,7 @@ window.RSS = window.RSS || {};
 
 const SISTEMAS = [
   {
-    id:"ressonancia", nome:"Ressonância", sigla:"RSS", edicao:"26.3",
+    id:"ressonancia", nome:"Ressonância", sigla:"RSS", edicao:"26.4",
     autoria:"Kainã de Mello Hofman",
     resumo:"Eco, Carga e o preço de canalizar. Sistema d20 com Limite por Ação, rituais, e Tier de Mesa pra jogar com ou sem poder.",
     cor:"#8a7ff0",
@@ -28,11 +28,16 @@ const SISTEMAS = [
     criador:"criar.html",
     categorias:["Materiais","Personagens","Aventuras","Homebrews"],
     materiais:[
-      { id:"livro-26-3", nome:"Ressonância RPG — Edição 26.3", tipo:"Livro de regras",
-        pdf:"livros/ressonancia-26-3.pdf", paginas:77,
+      { id:"livro-26-4", nome:"Ressonância RPG — Edição 26.4", tipo:"Livro de regras",
+        pdf:"livros/ressonancia-26-4.pdf", paginas:74,
         capa:"img/sistemas/ressonancia-capa.jpg", autoria:"Kainã de Mello Hofman",
-        resumo:"A edição atual: Ritualista, Ritual Escrito e Vivo, Lastro com Fôlego, Implantes, Tier de Mesa e a Classe Comum.",
+        resumo:"A edição atual: Ritualista, Ritual Escrito e Vivo, Lastro com Ponto de Lastro, Implantes que você cria, Tier de Mesa e a Classe Comum.",
         compendio:true, preco:"Grátis" },
+      { id:"livro-26-3", nome:"Ressonância RPG — Edição 26.3 (anterior)", tipo:"Livro de regras",
+        pdf:"livros/ressonancia-26-3.pdf", paginas:74,
+        capa:"img/sistemas/ressonancia-capa.jpg", autoria:"Kainã de Mello Hofman",
+        resumo:"A edição atual: Ritualista, Ritual Escrito e Vivo, Lastro com Ponto de Lastro, Implantes, Tier de Mesa e a Classe Comum.",
+        compendio:false, preco:"Grátis" },
       { id:"livro-26-1", nome:"Ressonância RPG — Edição 26.1 (antiga)", tipo:"Livro de regras",
         pdf:"livros/ressonancia-26-1.pdf", paginas:86,
         capa:"img/sistemas/ressonancia-capa.jpg", autoria:"Kainã de Mello Hofman",

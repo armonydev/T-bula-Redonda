@@ -29,7 +29,7 @@ window.RSS = window.RSS || {};
    salva. Pra renomear qualquer coisa, muda só o `nome` — nunca o `id`.
    É por isso que a classe Perito ainda tem id "andarilho".
    ═══════════════════════════════════════════════════════════════════════ */
-const EDICAO = "26.3";
+const EDICAO = "26.4";
 
 /* ───────────────────────── atributos e derivados ───────────────────── */
 const ATRIBUTOS = [
@@ -127,7 +127,7 @@ const periciaMaxima = nivel => Math.min(10, Math.max(1, nivel) + 2);
 /* 26.3: o Ponto de Trilha saiu. O Rank 3+ custa o Limite de Carga. Fica só pra ficha antiga. */
 const pontosDeTrilha    = nivel => 1 + Math.floor(nivel / 4);
 const tetoDeLastro      = rankDeTrilha => 2 + Math.max(0, rankDeTrilha - 1);
-/* 26.3: Lastros = 2 no Nível 1, +1 a cada 5 níveis. Fôlego guarda até 3. */
+/* 26.3: Lastros = 2 no Nível 1, +1 a cada 5 níveis. Ponto de Lastro guarda até 3. */
 const maxLastros = (nivel = 1) => 2 + Math.floor(Math.max(1, nivel) / 5);
 const FOLEGO_MAX = 3;
 
@@ -155,10 +155,10 @@ const grauMaximoPorNivel = nivel =>
 
 const PERICIAS = [
   { id:"atletismo",     nome:"Atletismo",     attr:"FOR",   cobre:"Correr, saltar, escalar, nadar sob esforço, forçar portas" },
-  { id:"luta",          nome:"Luta",          attr:"FOR",   cobre:"Combate corpo a corpo sem Eco" },
+  { id:"luta",          nome:"Luta",          attr:"FOR",   cobre:"Combate corpo a corpo: soma no ataque" },
   { id:"acrobacia",     nome:"Acrobacia",     attr:"DES",   cobre:"Equilíbrio, esquiva acrobática, contorcionismo" },
   { id:"furtividade",   nome:"Furtividade",   attr:"DES",   cobre:"Esconder-se, mover-se sem ser notado" },
-  { id:"pontaria",      nome:"Pontaria",      attr:"DES",   cobre:"Ataques à distância sem Eco" },
+  { id:"pontaria",      nome:"Pontaria",      attr:"DES",   cobre:"Ataque à distância: soma no ataque" },
   { id:"fortitude",     nome:"Fortitude",     attr:"CON",   cobre:"Resistir veneno, doença, exaustão, fome" },
   { id:"sobrevivencia", nome:"Sobrevivência", attr:"CON",   cobre:"Orientar-se, rastrear, aguentar condições adversas" },
   { id:"investigacao",  nome:"Investigação",  attr:"INT",   cobre:"Examinar pistas, deduzir, achar detalhes escondidos" },
@@ -229,8 +229,8 @@ const CLASSES = [
     nivel5:"Sacrifício Mínimo — 1×/sessão, um sacrifício conta como o degrau de cima.",
   },
   {
-    id:"comum", nome:"Comum", soTierBaixo:true,
-    pergunta:"Gente sem poder nenhum. Só existe quando o Mestre fecha o poder (Tier 1 e 2).",
+    id:"comum", nome:"Comum",
+    pergunta:"Gente que ainda não despertou poder nenhum. Existe em qualquer Tier.",
     foco:"qualquer um",
     pontosPericia:4, periciaExtraPorNivel:1, semEco:true,
     bonus:"4 Pontos de Perícia no Nível 1 e +1 extra a cada nível. Pode trancender pra Ressonante ou Ritualista, com o aval do Mestre.",
@@ -287,7 +287,7 @@ const TRILHAS = [
   { id:"canalizacao", nome:"Canalização", classe:["bastiao","ressonante","ritualista"], cargaMin:3,
     conceito:"Carga direto no corpo, sem Eco: cada ponto vale +2 em ataque físico, desvio, CON pra aguentar e perícia física. No Eco, 1 vale 1. Rank 2: Limite +1 no corpo. Rank 3: 1×/cena a Carga do golpe não sai da Reserva." },
   { id:"implantes", nome:"Implantes", classe:null, cargaMin:0,
-    conceito:"Metal no corpo. O corpo aguenta Peso de Corpo até CON ÷ 2 (+2 no Rank 1). Quem tem Eco sofre Interferência: −2 na Reserva por implante (metade no Rank 2)." },
+    conceito:"Metal no corpo, criado com o Mestre (Pequeno = Peso de Corpo 1, Grande = 2). Não gasta Carga. O corpo aguenta Peso de Corpo até CON ÷ 2 (+2 no Rank 1). Rank 2: implantes +1 no que fazem. Quem tem Eco sofre Interferência: −2 na Reserva por implante (metade no Rank 2)." },
   { id:"vinculo-com-objeto", nome:"Vínculo com Objeto", classe:null, cargaMin:0,
     conceito:"Um item específico carrega Vínculo Ecoado permanente, crescendo junto com o personagem." },
   { id:"forjador", nome:"Forjador", classe:null, cargaMin:5,
@@ -415,7 +415,7 @@ const LASTRO = [
   { id:"divida-material", nome:"Uma dívida material que cobra de tempos em tempos", pontos:0.5 },
 ];
 
-/* 26.3 — o Lastro paga Fôlego quando morde. As famílias: */
+/* 26.3 — o Lastro dá Ponto de Lastro quando atrapalha. As famílias: */
 const FAMILIAS_LASTRO = [
   { id:"corpo", nome:"Corpo", ex:"um sentido reduzido · um membro a menos · uma marca que ninguém deixa de notar · doença crônica" },
   { id:"mente", nome:"Mente", ex:"medo de altura, de fogo, de sangue · vício · trauma que trava · não consegue mentir" },
@@ -447,7 +447,8 @@ const DC = [
 const DC_SALVAGUARDA = { leve:12, moderada:15, severa:18 };
 
 /* ───────────────────────── migração 26.1 → 26.2 ─────────────────────── */
-const precisaMigrar = f => !!f && (!f.sistema || f.sistema === "ressonancia") && !!f.atributosBase && f.edicao !== EDICAO;
+/* 26.4 não muda o formato da ficha: só 26.1, 26.2 (ou sem edição) precisam converter. */
+const precisaMigrar = f => !!f && (!f.sistema || f.sistema === "ressonancia") && !!f.atributosBase && (!f.edicao || f.edicao === "26.1" || f.edicao === "26.2");
 function migrar262(f0){
   const f = JSON.parse(JSON.stringify(f0));
   const nivel = Math.max(1, f.nivel || 1), teto = periciaMaxima(nivel);
@@ -512,7 +513,7 @@ function migrar263(f0){
       const v = LASTRO.find(x => x.id === id);
       return { familia: FAMILIA_DO_LASTRO_ANTIGO[id] || "corpo", texto: v ? v.nome : String(id) };
     });
-    if (f.lastros.length) nota(f, "O Lastro voltou: não dá mais ponto, dá Fôlego quando atrapalha. Os seus foram mantidos.");
+    if (f.lastros.length) nota(f, "O Lastro voltou: não dá mais ponto, dá Ponto de Lastro quando atrapalha. Os seus foram mantidos.");
   }
   f.lastroAntigo = f.lastro || [];
   f.lastro = [];

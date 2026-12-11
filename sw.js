@@ -6,7 +6,7 @@
    2. Funcionar sem internet: tudo que já foi aberto uma vez fica guardado.
    3. Nunca mostrar versão velha quando tem internet: primeiro a rede, depois
       a cópia guardada. Atualizar o site no GitHub chega no app na hora. */
-const VERSAO = "tabula-v2"; /* 26.3 */
+const VERSAO = "tabula-v3"; /* 26.4 */
 const RECEBIDOS = "tabula-recebidos";
 
 self.addEventListener("install", () => self.skipWaiting());

@@ -52,7 +52,7 @@ function bonusOrigemFalta(){
 const perTotal  = () => R.pontosDePericia(ficha.nivel, classe()?classe().pontosPericia:0, classe()?(classe().periciaExtraPorNivel||0):0);
 const perGasto  = () => Object.values(ficha.pericias).reduce((s,v)=>s+(+v||0),0);
 const perSobra  = () => perTotal()-perGasto();
-const conTotal  = () => R.pontosDeConcepcao(ficha.nivel); /* 26.3: o Lastro dá Fôlego, não Ponto */
+const conTotal  = () => R.pontosDeConcepcao(ficha.nivel); /* 26.3: o Lastro dá Ponto de Lastro, não Ponto de Concepção */
 function conGasto(){
   let g=0;
   for(const ap of ficha.aplicacoes){
@@ -87,7 +87,6 @@ function problemas(){
   if(acima){ const pe=R.PERICIAS.find(x=>x.id===acima[0]);
     p.push({etapa:4, txt:`${pe?pe.nome:acima[0]} está em ${acima[1]}, acima do máximo do Nível ${ficha.nivel} (${tG}).`}); }
   const cl=classe(); if(cl&&cl.removida) p.push({etapa:3, txt:`${cl.nome}: escolha outra Classe.`});
-  if(cl&&cl.soTierBaixo&&!tier()) p.push({etapa:0, txt:"A Classe Comum só existe no Tier 1 ou 2. Troque o Tier ou a Classe."});
   if(ficha.lastros.length>R.maxLastros(ficha.nivel))
     p.push({etapa:6, txt:`São no máximo ${R.maxLastros(ficha.nivel)} Lastros no Nível ${ficha.nivel}.`});
   if(conSobra()<0)
@@ -117,10 +116,10 @@ const SO_RECADO = new Set([4]);
 /* ── Tier e trancender ──
    Tier 0: Comum não aparece. Tier 1 e 2: só Bastião e Comum. No Tier 1, Ressonante e Ritualista
    aparecem pra quem é Comum (é o botão de trancender) ou pra quem já trancendeu. */
-const trancende = c => tier()===1 && ficha.classeId==="comum" && (c.id==="ressonante"||c.id==="ritualista");
+const trancende = c => tier()<=1 && ficha.classeId==="comum" && (c.id==="ressonante"||c.id==="ritualista");
 function classeAparece(c){
   if(c.id===ficha.classeId) return true;
-  if(!tier()) return !c.soTierBaixo;
+  if(!tier()) return !(ficha.classeId==="comum" && (c.id==="ressonante"||c.id==="ritualista")) || trancende(c);
   if(c.id==="bastiao"||c.id==="comum") return true;
   return tier()===1 && (trancende(c) || !!ficha.trancendeu);
 }
@@ -144,7 +143,7 @@ const T = {
 <section class="cartao">
   <h2>Tier da mesa <small>quem escolhe é o Mestre</small></h2>
   <p class="explica">Quanto poder existe nessa campanha. Nos Tiers 1 e 2 são <b>${R.PONTOS_ATRIBUTO_TIER_BAIXO} pontos</b> de atributo, com o <b>Teto Humano</b> (8 na criação),
-    e aparece a Classe <b>Comum</b>.</p>
+    e o Mestre fecha o Ressonante e o Ritualista (um Comum pode trancender no Tier 1). A Classe <b>Comum</b> existe em todos os Tiers.</p>
   <div class="escolhas">${R.TIERS.map(x=>`
     <div class="op" role="radio" aria-checked="${tier()===x.id}" data-aberta="${tier()===x.id?1:0}">
       <button class="cab" type="button" data-abrir><span class="seta">▸</span><span class="t"><b>${esc(x.nome)}</b><i>${esc(x.resumo)}</i></span></button>
@@ -246,9 +245,9 @@ const T = {
       </div></div>`;}).join("")}</div>
 </section>
 <section class="cartao">
-  <h2>Lastro <small>até ${R.maxLastros(ficha.nivel)} no Nível ${ficha.nivel} · Fôlego ${ficha.folego}/${R.FOLEGO_MAX}</small></h2>
-  <p class="explica">Uma desvantagem de verdade que você escolhe ter. Não dá ponto: <b>toda vez que ela atrapalha numa cena, você ganha 1 Fôlego</b>
-    (guarda até 3). Fôlego compra +3 numa rolagem, tira 1 de Fadiga, devolve 2 de Carga, ou — gastando os 3 — te deixa de pé com 1 de Vida.
+  <h2>Lastro <small>até ${R.maxLastros(ficha.nivel)} no Nível ${ficha.nivel} · Ponto de Lastro ${ficha.folego}/${R.FOLEGO_MAX}</small></h2>
+  <p class="explica">Uma desvantagem que você escolhe pro personagem (um medo, uma marca, alguém que depende dele). <b>Toda vez que ela atrapalha ele no jogo, você ganha 1 Ponto de Lastro</b>
+    (guarda até 3). Gastando 1 ponto você ganha +3 numa rolagem, tira 1 de Fadiga, devolve 2 de Carga, ou — gastando os 3 — te deixa de pé com 1 de Vida.
     Vale se for <b>específico</b>, <b>presente</b> e <b>inescapável</b>.</p>
   ${ficha.lastros.map((l,i)=>`<div class="linha-campos" style="margin-top:10px">
     <label class="campo"><span>Família</span><select data-lastro-fam="${i}">${R.FAMILIAS_LASTRO.map(f=>`<option value="${f.id}" ${l.familia===f.id?"selected":""}>${esc(f.nome)}</option>`).join("")}</select></label>
@@ -256,9 +255,9 @@ const T = {
     <button class="bt" type="button" data-lastro-del="${i}" aria-label="Tirar este Lastro" style="align-self:end">Tirar</button></div>`).join("")}
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
     <button class="bt" type="button" data-lastro-add ${ficha.lastros.length>=R.maxLastros(ficha.nivel)?"disabled":""}>+ Lastro</button>
-    <span class="explica" style="margin:0">Fôlego agora:</span>
-    <button class="pip" type="button" data-folego="-1" ${ficha.folego<=0?"disabled":""} aria-label="Menos Fôlego">−</button><b>${ficha.folego}</b>
-    <button class="pip" type="button" data-folego="1" ${ficha.folego>=R.FOLEGO_MAX?"disabled":""} aria-label="Mais Fôlego">+</button>
+    <span class="explica" style="margin:0">Pontos de Lastro agora:</span>
+    <button class="pip" type="button" data-folego="-1" ${ficha.folego<=0?"disabled":""} aria-label="Menos Ponto de Lastro">−</button><b>${ficha.folego}</b>
+    <button class="pip" type="button" data-folego="1" ${ficha.folego>=R.FOLEGO_MAX?"disabled":""} aria-label="Mais Ponto de Lastro">+</button>
   </div>
   <p class="explica" style="margin-top:10px">Famílias: ${R.FAMILIAS_LASTRO.map(f=>`<b>${esc(f.nome)}</b> (${esc(f.ex)})`).join(" · ")}. Eco, Rito e Metal só pra quem tem Eco, faz ritual ou tem implante.</p>
 </section>`; },
@@ -276,7 +275,7 @@ const T = {
       ${li("Limite por Ação",R.limitePorAcao(a))}${li("Estouro máximo","+"+R.estouroMaximo(a))}
       ${li("Desvio","1d20 + "+R.desvio(a))}${li("Ataque","FOR "+a.FOR+" / DES "+a.DES)}
       ${li("Iniciativa",R.iniciativa(a))}${li("Peso Máximo",R.pesoMaximo(a))}</ul></div>
-    <div class="caixa"><h4>Quem é</h4><ul>${li("Classe",c?c.nome:"—")}${li("Origem",o?o.nome:"—")}${li("Trilha",t?t.nome:"—")}${li("Rank",R.rankDeTrilhaPorNivel(ficha.nivel))}${li("Tier",tier())}${li("Fôlego",ficha.folego+"/"+R.FOLEGO_MAX)}</ul></div>
+    <div class="caixa"><h4>Quem é</h4><ul>${li("Classe",c?c.nome:"—")}${li("Origem",o?o.nome:"—")}${li("Trilha",t?t.nome:"—")}${li("Rank",R.rankDeTrilhaPorNivel(ficha.nivel))}${li("Tier",tier())}${li("Ponto de Lastro",ficha.folego+"/"+R.FOLEGO_MAX)}</ul></div>
     ${ficha.lastros.length?`<div class="caixa"><h4>Lastros</h4><ul>${ficha.lastros.map(l=>li((R.FAMILIAS_LASTRO.find(f=>f.id===l.familia)||{nome:l.familia}).nome,l.texto||"—")).join("")}</ul></div>`:""}
     <div class="caixa"><h4>Perícias treinadas</h4>${tre.length?`<ul>${tre.map(([id,g])=>{
       const p=R.PERICIAS.find(x=>x.id===id); if(!p) return ""; return li(p.nome,`${g} · +${R.bonusDePericia(a,p,g)}`);}).join("")}</ul>`:`<p class="nada">Nenhuma.</p>`}</div>

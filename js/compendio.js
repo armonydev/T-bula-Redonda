@@ -65,17 +65,17 @@ function doRessonancia(){
 
   R.FAMILIAS_LASTRO.forEach(l => {
     E.push({ id:"las-"+l.id, cat:"Lastro", nome:"Lastro de " + l.nome, resumo:l.ex,
-      etiquetas:[["Rende", "1 Fôlego quando morde"]],
-      corpo:[["O que é", "Desvantagem que você escolhe. Toda vez que ela atrapalha de verdade numa cena, você ganha 1 Fôlego (guarda até 3)."],
+      etiquetas:[["Rende", "1 Ponto de Lastro quando atrapalha"]],
+      corpo:[["O que é", "Desvantagem que você escolhe pro personagem. Toda vez que ela atrapalha ele no jogo, você ganha 1 Ponto de Lastro (guarda até 3)."],
              ["Exemplos", l.ex],
-             ["O Fôlego compra", "+3 numa rolagem · tira 1 de Fadiga · +2 de Carga (ou 5 de Vida) · gastando os 3, fica de pé com 1 de Vida."],
+             ["Gastando 1 Ponto de Lastro", "+3 numa rolagem · tira 1 de Fadiga · +2 de Carga (ou 5 de Vida) · gastando os 3, fica de pé com 1 de Vida."],
              ["Quantos", "Até 2 no Nível 1, +1 a cada 5 níveis."]] });
   });
   R.TIERS.forEach(x => {
     E.push({ id:"tier-"+x.id, cat:"Tier de Mesa", nome:x.nome, resumo:x.resumo,
       etiquetas:[["Atributos", x.id ? R.PONTOS_ATRIBUTO_TIER_BAIXO + " pontos, Teto Humano" : "34 pontos, teto 20"]],
       corpo:[["O que é", x.resumo],
-             ["Classes", x.id === 0 ? "Bastião, Ressonante, Ritualista." : x.id === 1 ? "Comum e Bastião. Um Comum pode trancender pra Ressonante ou Ritualista." : "Comum e Bastião."],
+             ["Classes", x.id === 0 ? "Bastião, Ressonante, Ritualista e Comum (quem ainda não despertou)." : x.id === 1 ? "Comum e Bastião. Um Comum pode trancender pra Ressonante ou Ritualista." : "Comum e Bastião."],
              ["Teto Humano", x.id ? "8 na criação, 9 no Nível 5, 10 no Nível 10. Acima de 10 só com poder." : "Não vale."]] });
   });
 

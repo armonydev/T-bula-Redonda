@@ -81,7 +81,7 @@ if (base.salva){
       partes.push(["Lastro — " + (fam ? fam.nome : l.familia), l.texto || "—"]);
     });
     if ((vv.lastros||[]).length || typeof vv.folego === "number")
-      partes.push(["Fôlego " + (vv.folego ?? 1) + "/" + R26.FOLEGO_MAX, "Ganha 1 quando um Lastro atrapalha. Gasta: +3 numa rolagem · tira 1 Fadiga · +2 de Carga · os 3 pra ficar de pé com 1 de Vida."]);
+      partes.push(["Ponto de Lastro " + (vv.folego ?? 1) + "/" + R26.FOLEGO_MAX, "Ganha 1 quando um Lastro atrapalha. Gasta: +3 numa rolagem · tira 1 Fadiga · +2 de Carga · os 3 pra ficar de pé com 1 de Vida."]);
     if (f0.anotacoes) partes.push(["Anotações", f0.anotacoes]);
     if (partes.length) hist.innerHTML = partes.map(([t,d]) =>
       `<div class="item"><b>${seg0(t)}</b><span>${seg0(d)}</span></div>`).join("");
@@ -201,8 +201,10 @@ function montarBarra(){
     const r = ev.target.closest("[data-rapido]");
     if (r){
       const arma = R26.ARMAS[barra.arma].bonus, bast = ficha.classeId === "bastiao" ? 1 : 0;
-      const T = { corpo:{titulo:"Ataque perto", chave:"FOR", bonus:arma + bast, fisico:true, tipo:"ataque"},
-                  longe:{titulo:"Ataque longe", chave:"DES", bonus:arma + bast, fisico:true, tipo:"ataque"},
+      /* 26.4: Luta soma no ataque perto, Pontaria no ataque longe */
+      const per = ((ficha.vista || ficha.salva || {}).pericias) || {};
+      const T = { corpo:{titulo:"Ataque perto", chave:"FOR", bonus:arma + bast + (+per.luta || 0), fisico:true, tipo:"ataque"},
+                  longe:{titulo:"Ataque longe", chave:"DES", bonus:arma + bast + (+per.pontaria || 0), fisico:true, tipo:"ataque"},
                   desvio:{titulo:"Desvio", chave:"DES", bonus:0, fisico:true, tipo:"desvio"},
                   poder:{titulo:"Poder", chave:"INT", bonus:0, fisico:false, tipo:"poder do Eco"} }[r.dataset.rapido];
       return abrir(T);
